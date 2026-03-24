@@ -1,27 +1,19 @@
-require('dotenv').config();
-const express = require('express');
-const path = require('path');
-const { connectDB } = require('./config/db');
+// server.js
+import 'dotenv/config';
+import express   from 'express';
+import cors      from 'cors';
+import authRoutes  from './routes/authRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
 
-const app = express();
-const PORT = process.env.PORT || 3000;
+const app  = express();
+const PORT = process.env.PORT || 5000;
 
-// Connect to database
-connectDB();
-
-// Middleware
+app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173' }));
 app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
 
-// Serve frontend static files
-app.use(express.static(path.join(__dirname, '../frontend')));
+app.use('/api/auth',  authRoutes);
+app.use('/api/admin', adminRoutes);
 
-// Test route
-app.get('/api/test', (req, res) => {
-  res.json({ message: 'Server is working!' });
-});
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', iteration: 1 }));
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
-});
+app.listen(PORT, () => console.log(`🚀 SocioServe Iteration-1 running on http://localhost:${PORT}`));
