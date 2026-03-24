@@ -1,0 +1,86 @@
+-- ============================================================
+-- SocioServe - MSSQL Schema  (Iteration 1)
+-- Covers: Authentication, Role Management, Vendor Registration & Approval
+-- ============================================================
+
+-- -------------------------------------------------------
+-- 1. ROLES  (lookup table)
+-- -------------------------------------------------------
+CREATE TABLE Roles (
+    role_id   INT           PRIMARY KEY IDENTITY(1,1),
+    role_name NVARCHAR(20)  NOT NULL UNIQUE   -- 'resident', 'vendor', 'admin'
+);
+
+INSERT INTO Roles (role_name) VALUES ('resident'), ('vendor'), ('admin');
+
+
+-- -------------------------------------------------------
+-- 2. USERS  (all three roles live here)
+-- -------------------------------------------------------
+CREATE TABLE Users (
+    user_id        INT            PRIMARY KEY IDENTITY(1,1),
+    full_name      NVARCHAR(100)  NOT NULL,
+    email          NVARCHAR(150)  NOT NULL UNIQUE,
+    password_hash  NVARCHAR(255)  NOT NULL,
+    role_id        INT            NOT NULL DEFAULT 1,   -- 1 = resident by default
+    is_active      BIT            NOT NULL DEFAULT 1,
+    is_blocked     BIT            NOT NULL DEFAULT 0,
+    verify_token        NVARCHAR(255)  NULL,
+    verify_token_expiry DATETIME2      NULL,
+    created_at     DATETIME2      NOT NULL DEFAULT GETDATE(),
+    updated_at     DATETIME2      NOT NULL DEFAULT GETDATE(),
+
+    CONSTRAINT FK_Users_Roles FOREIGN KEY (role_id) REFERENCES Roles(role_id)
+);
+
+CREATE INDEX IX_Users_Email ON Users(email);
+
+
+-- -------------------------------------------------------
+-- 3. RESIDENTS  (extra profile data for resident role)
+-- -------------------------------------------------------
+CREATE TABLE Residents (
+    resident_id   INT           PRIMARY KEY IDENTITY(1,1),
+    user_id       INT           NOT NULL UNIQUE,
+    flat_number   NVARCHAR(50)  NOT NULL,
+    created_at    DATETIME2     NOT NULL DEFAULT GETDATE(),
+
+    CONSTRAINT FK_Residents_Users FOREIGN KEY (user_id) REFERENCES Users(user_id) ON DELETE CASCADE
+);
+
+
+-- -------------------------------------------------------
+-- 4. VENDOR PROFILES
+-- -------------------------------------------------------
+CREATE TABLE VendorProfiles (
+    vendor_id       INT            PRIMARY KEY IDENTITY(1,1),
+    user_id         INT            NOT NULL UNIQUE,
+    shop_name       NVARCHAR(100)  NOT NULL,
+    shop_category   NVARCHAR(50)   NOT NULL,
+    description     NVARCHAR(500)  NULL,
+    approval_status NVARCHAR(20)   NOT NULL DEFAULT 'pending',  -- 'pending','approved','rejected'
+    approved_by     INT            NULL,
+    approved_at     DATETIME2      NULL,
+    created_at      DATETIME2      NOT NULL DEFAULT GETDATE(),
+
+    CONSTRAINT FK_VendorProfiles_Users  FOREIGN KEY (user_id)     REFERENCES Users(user_id) ON DELETE CASCADE,
+    CONSTRAINT FK_VendorProfiles_Admin  FOREIGN KEY (approved_by) REFERENCES Users(user_id),
+    CONSTRAINT CK_ApprovalStatus CHECK (approval_status IN ('pending','approved','rejected'))
+);
+
+
+-- -------------------------------------------------------
+-- 5. Insert a default admin account
+--    Password: Admin@1234  (bcrypt hash below)
+--    Change this immediately after first login!
+-- -------------------------------------------------------
+INSERT INTO Users (full_name, email, password_hash, role_id, is_active)
+VALUES (
+  'Admin',
+  'admin@socioserve.com',
+  '$2b$14$placeholder_replace_with_real_bcrypt_hash',
+  3,   -- admin role
+  1
+);
+-- NOTE: Generate a real hash via:  node -e "const b=require('bcrypt'); b.hash('Admin@1234',14).then(console.log)"
+-- Then UPDATE Users SET password_hash='<hash>' WHERE email='admin@socioserve.com';
