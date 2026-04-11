@@ -84,3 +84,56 @@ VALUES (
 );
 -- NOTE: Generate a real hash via:  node -e "const b=require('bcrypt'); b.hash('Admin@1234',14).then(console.log)"
 -- Then UPDATE Users SET password_hash='<hash>' WHERE email='admin@socioserve.com';
+
+
+-- ============================================================
+-- Iteration 2 Additions: Products and Orders
+-- ============================================================
+
+-- -------------------------------------------------------
+-- 6. PRODUCTS
+-- -------------------------------------------------------
+CREATE TABLE Products (
+    product_id   INT            PRIMARY KEY IDENTITY(1,1),
+    vendor_id    INT            NOT NULL,
+    name         NVARCHAR(100)  NOT NULL,
+    category     NVARCHAR(50)   NOT NULL,
+    price        DECIMAL(10,2)  NOT NULL,
+    stock        INT            NOT NULL DEFAULT 0,
+    in_stock     BIT            NOT NULL DEFAULT 0,
+    description  NVARCHAR(500)  NULL,
+    created_at   DATETIME2      NOT NULL DEFAULT GETDATE(),
+    updated_at   DATETIME2      NOT NULL DEFAULT GETDATE(),
+
+    CONSTRAINT FK_Products_Vendors FOREIGN KEY (vendor_id) REFERENCES VendorProfiles(vendor_id) ON DELETE CASCADE
+);
+
+-- -------------------------------------------------------
+-- 7. ORDERS
+-- -------------------------------------------------------
+CREATE TABLE Orders (
+    order_id     INT            PRIMARY KEY IDENTITY(1,1),
+    resident_id  INT            NOT NULL,  -- maps to users table
+    vendor_id    INT            NOT NULL,
+    status       NVARCHAR(20)   NOT NULL DEFAULT 'pending', -- 'pending', 'accepted', 'preparing', 'delivered', 'rejected'
+    total_price  DECIMAL(10,2)  NOT NULL,
+    created_at   DATETIME2      NOT NULL DEFAULT GETDATE(),
+    updated_at   DATETIME2      NOT NULL DEFAULT GETDATE(),
+
+    CONSTRAINT FK_Orders_Residents FOREIGN KEY (resident_id) REFERENCES Users(user_id),
+    CONSTRAINT FK_Orders_Vendors   FOREIGN KEY (vendor_id)   REFERENCES VendorProfiles(vendor_id)
+);
+
+-- -------------------------------------------------------
+-- 8. ORDER ITEMS
+-- -------------------------------------------------------
+CREATE TABLE OrderItems (
+    order_item_id INT           PRIMARY KEY IDENTITY(1,1),
+    order_id      INT           NOT NULL,
+    product_id    INT           NOT NULL,
+    quantity      INT           NOT NULL,
+    unit_price    DECIMAL(10,2) NOT NULL,
+
+    CONSTRAINT FK_OrderItems_Orders   FOREIGN KEY (order_id)   REFERENCES Orders(order_id) ON DELETE CASCADE,
+    CONSTRAINT FK_OrderItems_Products FOREIGN KEY (product_id) REFERENCES Products(product_id)
+);
