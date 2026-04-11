@@ -4,7 +4,6 @@ import { LandingPage }        from './pages/LandingPage';
 import { LoginPage }          from './pages/LoginPage';
 import { SignupPage }         from './pages/SignupPage';
 import { VendorSignupPage }   from './pages/VendorSignupPage';
-import { AuthCallback }       from './pages/AuthCallback';
 import { UnauthorizedPage }   from './pages/UnauthorizedPage';
 import { ResidentDashboard }  from './pages/ResidentDashboard';
 import { ShopPage }           from './pages/ShopPage';
@@ -20,7 +19,6 @@ export const router = createBrowserRouter([
   { path: '/login',          Component: LoginPage },
   { path: '/signup',         Component: SignupPage },
   { path: '/vendor-signup',  Component: VendorSignupPage },
-  { path: '/auth/callback',  Component: AuthCallback },
   { path: '/unauthorized',   Component: UnauthorizedPage },
 
   // ── Resident only ─────────────────────────────────────────
