@@ -1,19 +1,19 @@
 // server.js
 import 'dotenv/config';
-import express   from 'express';
-import cors      from 'cors';
-import authRoutes  from './routes/authRoutes.js';
+import express from 'express';
+import cors from 'cors';
+import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import vendorRoutes from './routes/vendorRoutes.js';
 import residentRoutes from './routes/residentRoutes.js';
 
-const app  = express();
+const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173' }));
 app.use(express.json());
 
-app.use('/api/auth',  authRoutes);
+app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/vendor', vendorRoutes);
 app.use('/api/resident', residentRoutes);
