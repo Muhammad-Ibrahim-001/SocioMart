@@ -78,14 +78,8 @@ export function VendorSignupPage() {
             <CheckCircle className="w-16 h-16 text-teal-500" />
           </div>
           <h1 className="text-2xl font-bold text-gray-900 mb-2">Application Submitted!</h1>
-          <p className="text-gray-600 mb-2">
-            We sent a verification link to <strong>{formData.email}</strong>
-          </p>
-          <p className="text-gray-500 text-sm mb-2">
-            1. Click the link in your email to verify your account.
-          </p>
-          <p className="text-gray-500 text-sm mb-6">
-            2. After verification, your application will be reviewed by the admin. You'll be able to log in once approved.
+          <p className="text-gray-600 mb-6">
+            Your application will be reviewed by the admin. You'll be able to log in once approved.
           </p>
           <Link to="/login" className="text-teal-600 hover:text-teal-700 font-medium text-sm">
             Back to Login

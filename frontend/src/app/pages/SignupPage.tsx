@@ -41,8 +41,11 @@ export function SignupPage() {
         return;
       }
 
-      // Show "check your email" screen
+      setError('');
       setSuccess(true);
+      setTimeout(() => {
+        window.location.href = '/login';
+      }, 2000);
 
     } catch {
       setError('Could not connect to server. Make sure the backend is running.');
@@ -59,16 +62,10 @@ export function SignupPage() {
           <div className="flex justify-center mb-4">
             <CheckCircle className="w-16 h-16 text-teal-500" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Check your email!</h1>
-          <p className="text-gray-600 mb-2">
-            We sent a verification link to <strong>{formData.email}</strong>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">Account Created!</h1>
+          <p className="text-gray-600 mb-6">
+            You can now log in automatically. Redirecting...
           </p>
-          <p className="text-gray-500 text-sm mb-6">
-            Click the link in the email to activate your account. The link expires in 24 hours.
-          </p>
-          <Link to="/login" className="text-teal-600 hover:text-teal-700 font-medium text-sm">
-            Back to Login
-          </Link>
         </div>
       </div>
     );
