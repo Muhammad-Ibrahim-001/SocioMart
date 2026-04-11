@@ -1,7 +1,13 @@
 # Backend
 backend/node_modules/
 backend/.env
+backend/**/*.bak
 
 # Frontend
 frontend/node_modules/
 frontend/.env
+frontend/dist/
+
+# Project Data
+*.zip
+docs/temp_docx/
