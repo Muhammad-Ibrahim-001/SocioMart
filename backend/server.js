@@ -4,6 +4,8 @@ import express   from 'express';
 import cors      from 'cors';
 import authRoutes  from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import vendorRoutes from './routes/vendorRoutes.js';
+import residentRoutes from './routes/residentRoutes.js';
 
 const app  = express();
 const PORT = process.env.PORT || 5000;
@@ -13,7 +15,9 @@ app.use(express.json());
 
 app.use('/api/auth',  authRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/vendor', vendorRoutes);
+app.use('/api/resident', residentRoutes);
 
-app.get('/api/health', (_req, res) => res.json({ status: 'ok', iteration: 1 }));
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', iteration: 2 }));
 
-app.listen(PORT, () => console.log(`🚀 SocioServe Iteration-1 running on http://localhost:${PORT}`));
+app.listen(PORT, () => console.log(`🚀 SocioServe Iteration-2 running on http://localhost:${PORT}`));
