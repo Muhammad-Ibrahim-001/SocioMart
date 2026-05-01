@@ -11,43 +11,57 @@ import { CartPage }           from './pages/CartPage';
 import { OrderTracking }      from './pages/OrderTracking';
 import { VendorDashboard }    from './pages/VendorDashboard';
 import { AdminDashboard }     from './pages/AdminDashboard';
+import { ProfilePage }        from './pages/ProfilePage';
 import { ProtectedRoute }     from './components/ProtectedRoute';
+import { MainLayout }         from './components/MainLayout';
+
+
 
 export const router = createBrowserRouter([
-  // ── Public ───────────────────────────────────────────────
+  // ── Public (Outside Layout) ────────────────────────────────
   { path: '/',               Component: LandingPage },
   { path: '/login',          Component: LoginPage },
   { path: '/signup',         Component: SignupPage },
   { path: '/vendor-signup',  Component: VendorSignupPage },
   { path: '/unauthorized',   Component: UnauthorizedPage },
 
-  // ── Resident only ─────────────────────────────────────────
+  // ── Protected (Inside Layout) ──────────────────────────────
   {
-    path: '/dashboard',
-    element: <ProtectedRoute allowedRoles={['resident']}><ResidentDashboard /></ProtectedRoute>,
-  },
-  {
-    path: '/shop/:shopId',
-    element: <ProtectedRoute allowedRoles={['resident']}><ShopPage /></ProtectedRoute>,
-  },
-  {
-    path: '/cart',
-    element: <ProtectedRoute allowedRoles={['resident']}><CartPage /></ProtectedRoute>,
-  },
-  {
-    path: '/order-tracking',
-    element: <ProtectedRoute allowedRoles={['resident']}><OrderTracking /></ProtectedRoute>,
-  },
+    element: <MainLayout />,
+    children: [
+      // Resident only
+      {
+        path: '/dashboard',
+        element: <ProtectedRoute allowedRoles={['resident']}><ResidentDashboard /></ProtectedRoute>,
+      },
+      {
+        path: '/shop/:shopId',
+        element: <ProtectedRoute allowedRoles={['resident']}><ShopPage /></ProtectedRoute>,
+      },
+      {
+        path: '/cart',
+        element: <ProtectedRoute allowedRoles={['resident']}><CartPage /></ProtectedRoute>,
+      },
+      {
+        path: '/order-tracking',
+        element: <ProtectedRoute allowedRoles={['resident']}><OrderTracking /></ProtectedRoute>,
+      },
+      {
+        path: '/profile',
+        element: <ProtectedRoute allowedRoles={['resident']}><ProfilePage /></ProtectedRoute>,
+      },
 
-  // ── Vendor only ───────────────────────────────────────────
-  {
-    path: '/vendor',
-    element: <ProtectedRoute allowedRoles={['vendor']}><VendorDashboard /></ProtectedRoute>,
-  },
+      // Vendor only
+      {
+        path: '/vendor',
+        element: <ProtectedRoute allowedRoles={['vendor']}><VendorDashboard /></ProtectedRoute>,
+      },
 
-  // ── Admin only ────────────────────────────────────────────
-  {
-    path: '/admin',
-    element: <ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>,
+      // Admin only
+      {
+        path: '/admin',
+        element: <ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>,
+      },
+    ]
   },
-]);
+]);

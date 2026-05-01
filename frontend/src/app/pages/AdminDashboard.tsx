@@ -93,26 +93,14 @@ export function AdminDashboard() {
     setTimeout(() => setMessage(''), 3000);
   }
 
-  function handleLogout() {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    navigate('/login');
-  }
+
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
       {/* Sidebar */}
       <aside className="w-64 bg-white border-r border-gray-200 min-h-screen flex flex-col">
         <div className="p-6 flex-1">
-          <div className="flex items-center space-x-2 mb-8">
-            <div className="w-10 h-10 bg-teal-500 rounded-lg flex items-center justify-center">
-              <LayoutDashboard className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold text-gray-900">SocioMart</h1>
-              <p className="text-xs text-gray-500">Admin Portal</p>
-            </div>
-          </div>
+
 
           <nav className="space-y-1">
             {([
@@ -140,16 +128,7 @@ export function AdminDashboard() {
           </nav>
         </div>
 
-        {/* Logout */}
-        <div className="p-6 border-t border-gray-200">
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-red-500 hover:bg-red-50 transition-colors"
-          >
-            <LogOut className="w-5 h-5" />
-            <span>Logout</span>
-          </button>
-        </div>
+
       </aside>
 
       {/* Main Content */}

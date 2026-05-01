@@ -1,7 +1,7 @@
 // app/pages/ShopPage.tsx
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router';
-import { Star, ShoppingCart, ArrowLeft, Filter } from 'lucide-react';
+import { Star, ShoppingCart, ArrowLeft, Filter, Store, Image as ImageIcon } from 'lucide-react';
 import { Footer }  from '../components/Footer';
 import { Button }  from '../components/ui/button';
 import { Badge }   from '../components/ui/badge';
@@ -73,44 +73,39 @@ export function ShopPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <span className="text-xl font-semibold text-gray-900">🏪 SocioMart</span>
-            <Link to="/cart" className="relative">
-              <Button variant="outline" size="sm" className="flex items-center gap-2">
-                <ShoppingCart className="w-4 h-4" /> Cart
-                {totalItems > 0 && (
-                  <span className="absolute -top-2 -right-2 w-5 h-5 bg-teal-500 text-white text-xs rounded-full flex items-center justify-center">
-                    {totalItems}
-                  </span>
-                )}
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </header>
+
 
       {/* Shop Banner */}
-      <section className="bg-gradient-to-r from-teal-500 to-blue-500 text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <Link to="/dashboard" className="inline-flex items-center text-white hover:text-teal-100 mb-6">
+      <section className="relative text-white overflow-hidden">
+        {/* Background Layer */}
+        <div className={`absolute inset-0 ${shop.shop_image ? 'bg-black' : 'bg-gradient-to-r from-teal-500 to-blue-500'}`}>
+          {shop.shop_image && (
+            <img src={shop.shop_image} alt={shop.shop_name} className="absolute inset-0 w-full h-full object-cover opacity-50" />
+          )}
+        </div>
+        
+        {/* Content Layer */}
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <Link to="/dashboard" className="inline-flex items-center text-white hover:text-teal-100 mb-6 drop-shadow-md">
             <ArrowLeft className="w-5 h-5 mr-2" /> Back to Shops
           </Link>
-          <div className="flex items-start justify-between">
+          <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-4xl font-bold mb-3">{shop.shop_name}</h1>
-              <p className="text-teal-50 text-lg mb-4">{shop.description || 'Local society shop'}</p>
+              <h1 className="text-4xl font-bold mb-3 drop-shadow-md">{shop.shop_name}</h1>
+              <p className="text-teal-50 text-lg mb-4 drop-shadow-md">{shop.description || 'Local society shop'}</p>
               <div className="flex items-center space-x-4">
                 <div className="flex items-center space-x-1">
-                  <Star className="w-5 h-5 text-yellow-300 fill-yellow-300" />
-                  <span className="font-medium">New</span>
+                  <Star className="w-5 h-5 text-yellow-300 fill-yellow-300 drop-shadow-sm" />
+                  <span className="font-medium drop-shadow-sm">New</span>
                 </div>
-                <Badge className="bg-white text-teal-600">{shop.shop_category}</Badge>
+                <Badge className="bg-white/90 text-teal-700 shadow-sm">{shop.shop_category}</Badge>
               </div>
             </div>
-            <div className="text-6xl">🏪</div>
+            {!shop.shop_image && (
+              <div className="w-24 h-24 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm">
+                <Store className="w-12 h-12 text-white" />
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -152,11 +147,17 @@ export function ShopPage() {
                   return (
                     <div key={product.product_id}
                       className="bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow overflow-hidden border border-gray-100">
-                      <div className="h-48 bg-gradient-to-br from-green-100 to-teal-100 flex items-center justify-center relative">
-                        <div className="text-6xl">🥬</div>
+                      <div className="h-48 bg-gray-100 flex items-center justify-center relative overflow-hidden">
+                        {product.product_image ? (
+                          <img src={product.product_image} alt={product.name} className="absolute inset-0 w-full h-full object-cover" />
+                        ) : (
+                          <div className="absolute inset-0 bg-gradient-to-br from-teal-50 to-emerald-50 flex items-center justify-center">
+                            <ImageIcon className="w-12 h-12 text-teal-200" />
+                          </div>
+                        )}
                         {!product.in_stock && (
-                          <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center">
-                            <Badge className="bg-red-500 text-white">Out of Stock</Badge>
+                          <div className="absolute inset-0 bg-black/60 flex items-center justify-center backdrop-blur-[2px]">
+                            <Badge className="bg-red-500 text-white border-none shadow-lg">Out of Stock</Badge>
                           </div>
                         )}
                       </div>

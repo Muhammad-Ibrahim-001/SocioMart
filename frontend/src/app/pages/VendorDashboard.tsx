@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import {
   LayoutDashboard, Package, ShoppingBag, User,
-  Edit, Trash2, Check, X, Plus, LogOut, Save
+  Edit, Trash2, Check, X, Plus, LogOut, Save, Camera, Image as ImageIcon
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Badge }  from '../components/ui/badge';
@@ -39,7 +39,7 @@ async function api(path: string, options: RequestInit = {}) {
 }
 
 // ── Empty product form ────────────────────────────────────────
-const emptyProduct = { name: '', category: '', price: '', stock: '', description: '' };
+const emptyProduct = { name: '', category: '', price: '', stock: '', description: '', product_image: '' };
 
 export function VendorDashboard() {
   const navigate = useNavigate();
@@ -58,7 +58,7 @@ export function VendorDashboard() {
   const [productForm,     setProductForm]     = useState(emptyProduct);
 
   // Profile form state
-  const [profileForm,    setProfileForm]    = useState({ shop_name: '', shop_category: '', description: '' });
+  const [profileForm,    setProfileForm]    = useState({ shop_name: '', shop_category: '', description: '', shop_image: '' });
   const [savingProfile,  setSavingProfile]  = useState(false);
 
   useEffect(() => {
@@ -81,6 +81,7 @@ export function VendorDashboard() {
         shop_name:     data.profile.shop_name,
         shop_category: data.profile.shop_category,
         description:   data.profile.description || '',
+        shop_image:    data.profile.shop_image || '',
       });
     }
   }
@@ -119,6 +120,7 @@ export function VendorDashboard() {
       price:       String(product.price),
       stock:       String(product.stock),
       description: product.description || '',
+      product_image: product.product_image || '',
     });
     setShowProductForm(true);
   }
@@ -130,6 +132,7 @@ export function VendorDashboard() {
       price:       parseFloat(productForm.price),
       stock:       parseInt(productForm.stock),
       description: productForm.description,
+      product_image: productForm.product_image,
     };
 
     const data = editingProduct
@@ -150,6 +153,27 @@ export function VendorDashboard() {
     const data = await api(`/products/${product_id}`, { method: 'DELETE' });
     showMsg(data.message);
     loadProducts();
+  }
+
+  // ── Image Handlers ────────────────────────────────────────
+  function handleShopImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) { return showMsg('Image must be less than 2MB'); }
+      const reader = new FileReader();
+      reader.onloadend = () => setProfileForm({ ...profileForm, shop_image: reader.result as string });
+      reader.readAsDataURL(file);
+    }
+  }
+
+  function handleProductImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) { return showMsg('Image must be less than 2MB'); }
+      const reader = new FileReader();
+      reader.onloadend = () => setProductForm({ ...productForm, product_image: reader.result as string });
+      reader.readAsDataURL(file);
+    }
   }
 
   // ── Order status handler ──────────────────────────────────
@@ -174,11 +198,7 @@ export function VendorDashboard() {
     setSavingProfile(false);
   }
 
-  function handleLogout() {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    navigate('/login');
-  }
+
 
   const pendingOrdersCount = orders.filter(o => o.status === 'pending').length;
 
@@ -187,15 +207,7 @@ export function VendorDashboard() {
       {/* Sidebar */}
       <aside className="w-64 bg-white border-r border-gray-200 min-h-screen flex flex-col">
         <div className="p-6 flex-1">
-          <div className="flex items-center space-x-2 mb-8">
-            <div className="w-10 h-10 bg-teal-500 rounded-lg flex items-center justify-center">
-              <ShoppingBag className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold text-gray-900">SocioMart</h1>
-              <p className="text-xs text-gray-500">Vendor Portal</p>
-            </div>
-          </div>
+
 
           <nav className="space-y-1">
             {([
@@ -219,13 +231,7 @@ export function VendorDashboard() {
           </nav>
         </div>
 
-        <div className="p-6 border-t border-gray-200">
-          <button onClick={handleLogout}
-            className="w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-red-500 hover:bg-red-50 transition-colors">
-            <LogOut className="w-5 h-5" />
-            <span>Logout</span>
-          </button>
-        </div>
+
       </aside>
 
       {/* Main Content */}
@@ -289,6 +295,23 @@ export function VendorDashboard() {
                     {editingProduct ? 'Edit Product' : 'Add New Product'}
                   </h2>
                   <div className="space-y-4">
+                    <div className="flex justify-center mb-4">
+                      <div className="relative group w-32 h-32 bg-gray-100 rounded-xl overflow-hidden border border-gray-200 flex flex-col items-center justify-center cursor-pointer">
+                        {productForm.product_image ? (
+                          <img src={productForm.product_image} alt="Product" className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="text-center text-gray-400 p-4">
+                            <ImageIcon className="w-8 h-8 mx-auto mb-1" />
+                            <span className="text-xs">Add Image</span>
+                          </div>
+                        )}
+                        <label className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center text-white opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity">
+                          <Camera className="w-6 h-6 mb-1" />
+                          <span className="text-xs">Upload</span>
+                          <input type="file" accept="image/*" className="hidden" onChange={handleProductImageUpload} />
+                        </label>
+                      </div>
+                    </div>
                     {[
                       { label: 'Product Name', key: 'name',        type: 'text',   placeholder: 'e.g. Fresh Tomatoes' },
                       { label: 'Price (₹)',    key: 'price',       type: 'number', placeholder: '0' },
@@ -353,7 +376,14 @@ export function VendorDashboard() {
                   <tbody className="divide-y divide-gray-200">
                     {products.map((p) => (
                       <tr key={p.product_id} className="hover:bg-gray-50">
-                        <td className="px-6 py-4 font-medium text-gray-900">{p.name}</td>
+                        <td className="px-6 py-4 font-medium text-gray-900 flex items-center space-x-3">
+                          {p.product_image ? (
+                            <img src={p.product_image} alt={p.name} className="w-10 h-10 rounded-md object-cover border border-gray-200" />
+                          ) : (
+                            <div className="w-10 h-10 rounded-md bg-gray-100 flex items-center justify-center text-gray-400"><ImageIcon className="w-5 h-5" /></div>
+                          )}
+                          <span>{p.name}</span>
+                        </td>
                         <td className="px-6 py-4"><Badge className="bg-gray-100 text-gray-700">{p.category}</Badge></td>
                         <td className="px-6 py-4 font-semibold text-teal-600">₹{p.price}</td>
                         <td className="px-6 py-4">
@@ -466,8 +496,18 @@ export function VendorDashboard() {
             <div className="max-w-2xl">
               <div className="bg-white rounded-xl shadow-md p-8">
                 <div className="flex items-center space-x-6 mb-8">
-                  <div className="w-24 h-24 bg-gradient-to-br from-teal-100 to-blue-100 rounded-full flex items-center justify-center text-4xl">
-                    🏪
+                  <div className="relative group">
+                    <div className="w-24 h-24 bg-gradient-to-br from-teal-100 to-blue-100 rounded-full flex items-center justify-center text-4xl overflow-hidden border-4 border-white shadow-sm">
+                      {profileForm.shop_image ? (
+                        <img src={profileForm.shop_image} alt="Shop Logo" className="w-full h-full object-cover" />
+                      ) : (
+                        <span>🏪</span>
+                      )}
+                    </div>
+                    <label className="absolute inset-0 bg-black/40 flex items-center justify-center text-white rounded-full opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity">
+                      <Camera className="w-6 h-6" />
+                      <input type="file" accept="image/*" className="hidden" onChange={handleShopImageUpload} />
+                    </label>
                   </div>
                   <div>
                     <h2 className="text-2xl font-semibold text-gray-900">{profile?.shop_name || '—'}</h2>
