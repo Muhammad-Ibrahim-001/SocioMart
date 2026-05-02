@@ -281,3 +281,32 @@ export async function verifyEmail(req, res) {
     return res.status(500).json({ success: false, message: 'Server error. Please try again later.' });
   }
 }
+
+// ─────────────────────────────────────────────────────────────
+//  GET /api/auth/google/callback (after Passport middleware)
+// ─────────────────────────────────────────────────────────────
+export async function googleCallback(req, res) {
+  try {
+    const user = req.user; // Passport populates this
+    if (!user) {
+      return res.redirect(`${process.env.CLIENT_URL}/login?error=google_failed`);
+    }
+
+    // Issue JWT
+    const token = issueToken(user.user_id, user.email, user.role_name);
+    
+    // Redirect to frontend with token and user info
+    const userData = encodeURIComponent(JSON.stringify({
+      user_id: user.user_id,
+      full_name: user.full_name,
+      email: user.email,
+      role_name: user.role_name
+    }));
+
+    return res.redirect(`${process.env.CLIENT_URL}/login?token=${token}&user=${userData}`);
+
+  } catch (err) {
+    console.error('[googleCallback] Error:', err);
+    return res.redirect(`${process.env.CLIENT_URL}/login?error=google_failed`);
+  }
+}
