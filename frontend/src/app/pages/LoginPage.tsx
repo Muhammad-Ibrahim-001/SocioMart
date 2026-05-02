@@ -35,7 +35,8 @@ export function LoginPage() {
         else                          navigate('/dashboard');
         return;
       } catch (e) {
-        setError('Failed to parse user data from Google.');
+        console.error('OAuth Parse Error:', e);
+        setError('Failed to log in with Google. Please try again.');
       }
     }
 
@@ -53,6 +54,8 @@ export function LoginPage() {
       setError('Invalid verification link.');
     } else if (errParam === 'google_failed') {
       setError('Google sign-in failed. Please try again.');
+    } else if (errParam === 'not_found') {
+      setError('Account not found. Please sign up with this email first.');
     } else if (errParam === 'blocked') {
       setError('Your account has been blocked. Contact admin.');
     }

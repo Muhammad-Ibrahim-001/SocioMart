@@ -25,12 +25,11 @@ passport.use(new GoogleStrategy({
       const user = result.recordset[0];
 
       if (!user) {
-        // User does not exist, and we don't want to sign up via Google
-        return done(null, false, { message: 'Account not found. Please sign up with this email first.' });
+        return done(null, false, { message: 'not_found' });
       }
 
       if (user.is_blocked) {
-        return done(null, false, { message: 'Your account has been blocked. Contact admin.' });
+        return done(null, false, { message: 'blocked' });
       }
 
       // If user exists, we return the user object

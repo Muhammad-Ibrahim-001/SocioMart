@@ -314,17 +314,26 @@ export async function googleCallback(req, res) {
       return res.redirect(`${process.env.CLIENT_URL}/login?error=google_failed`);
     }
 
+    // Auto-verify: If user is inactive, activate them now since Google OAuth proves ownership
+    if (!user.is_active) {
+      const pool = await getPool();
+      await pool.request()
+        .input('user_id', sql.Int, user.user_id)
+        .query('UPDATE Users SET is_active = 1 WHERE user_id = @user_id');
+      
+      console.log(`[Google OAuth] Auto-verified user: ${user.email}`);
+      user.is_active = true; 
+    }
+
     // Issue JWT
     const token = issueToken(user.user_id, user.email, user.role_name);
     
     // Redirect to frontend with token and user info
     const userData = encodeURIComponent(JSON.stringify({
-      user: {
-        id: user.user_id,
-        full_name: user.full_name,
-        email: user.email,
-        role: user.role_name
-      }
+      id: user.user_id,
+      full_name: user.full_name,
+      email: user.email,
+      role: user.role_name
     }));
 
     return res.redirect(`${process.env.CLIENT_URL}/login?token=${token}&user=${userData}`);
