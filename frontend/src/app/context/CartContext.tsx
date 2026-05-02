@@ -44,6 +44,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('cart', JSON.stringify({ items, vendor_id, shop_name }));
   }, [items, vendor_id, shop_name]);
 
+  // Sync across tabs
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'cart' && e.newValue) {
+        const { items, vendor_id, shop_name } = JSON.parse(e.newValue);
+        setItems(items || []);
+        setVendorId(vendor_id || null);
+        setShopName(shop_name || '');
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
   function addItem(item: Omit<CartItem, 'quantity'>) {
     // If adding from a different shop, clear cart first
     if (vendor_id && vendor_id !== item.vendor_id) {

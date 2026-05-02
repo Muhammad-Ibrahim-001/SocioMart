@@ -1,25 +1,19 @@
 // app/pages/VendorSignupPage.tsx
 import { useState } from 'react';
-import { Link } from 'react-router';
-import { Store, Mail, Lock, User, Tag, FileText, CheckCircle } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { Store, Mail, Lock, User, Tag, FileText, CheckCircle2, AlertCircle, ChevronRight } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input }  from '../components/ui/input';
+import { apiClient } from '../utils/apiClient';
 
 const CATEGORIES = [
-  'Groceries',
-  'Bakery',
-  'Dairy',
-  'Pharmacy',
-  'General Store',
-  'Stationery',
-  'Fruits & Vegetables',
-  'Meat & Poultry',
-  'Beverages',
-  'Snacks',
-  'Other',
+  'Groceries', 'Bakery', 'Dairy', 'Pharmacy', 'General Store',
+  'Stationery', 'Fruits & Vegetables', 'Meat & Poultry',
+  'Beverages', 'Snacks', 'Other',
 ];
 
 export function VendorSignupPage() {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
     full_name:        '',
     email:            '',
@@ -43,190 +37,209 @@ export function VendorSignupPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+
+    if (formData.password !== formData.confirm_password) {
+      setError('Passwords do not match');
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const res  = await fetch('http://localhost:5000/api/auth/vendor-signup', {
+      const response = await apiClient('/auth/vendor-signup', {
         method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify(formData),
       });
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        const msg = data.errors ? data.errors.join(' ') : data.message;
-        setError(msg);
+      if (!response.success) {
+        const msg = response.errors ? response.errors.join(' ') : response.message;
+        setError(msg || 'Signup failed');
         return;
       }
 
       setSuccess(true);
+      setTimeout(() => {
+        navigate('/login?message=pending_approval');
+      }, 5000);
 
-    } catch {
-      setError('Could not connect to server. Make sure the backend is running.');
+    } catch (err) {
+      setError('Could not connect to server. Please check your connection.');
     } finally {
       setLoading(false);
     }
   }
 
-  // ── Success screen ───────────────────────────────────────
   if (success) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-teal-50 via-blue-50 to-white flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8 text-center">
-          <div className="flex justify-center mb-4">
-            <CheckCircle className="w-16 h-16 text-teal-500" />
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-10 text-center border border-teal-50 animate-in zoom-in duration-500">
+          <div className="flex justify-center mb-6">
+            <div className="w-20 h-20 bg-teal-50 rounded-full flex items-center justify-center">
+              <CheckCircle2 className="w-12 h-12 text-teal-500" />
+            </div>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Application Submitted!</h1>
-          <p className="text-gray-600 mb-6">
-            Your application will be reviewed by the admin. You'll be able to log in once approved.
+          <h1 className="text-3xl font-black text-gray-900 mb-2 tracking-tight">Application Received!</h1>
+          <p className="text-gray-500 font-medium mb-8 leading-relaxed">
+            Your vendor application has been submitted successfully. Our admin team will review it shortly. You'll be able to log in once approved.
           </p>
-          <Link to="/login" className="text-teal-600 hover:text-teal-700 font-medium text-sm">
-            Back to Login
+          <Link to="/login">
+            <Button variant="ghost" className="text-teal-600 font-black hover:bg-teal-50 rounded-xl">
+              Return to Login
+            </Button>
           </Link>
         </div>
       </div>
     );
   }
 
-  // ── Signup form ──────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-50 via-blue-50 to-white flex items-center justify-center p-4">
-      <div className="w-full max-w-lg">
+    <div className="min-h-screen bg-gradient-to-br from-teal-50 via-blue-50 to-white flex items-center justify-center p-4 py-12">
+      <div className="w-full max-w-2xl">
         {/* Logo */}
-        <Link to="/" className="flex items-center justify-center space-x-2 mb-8">
-          <div className="w-12 h-12 bg-teal-500 rounded-lg flex items-center justify-center">
+        <Link to="/" className="flex items-center justify-center space-x-2 mb-8 group">
+          <div className="w-12 h-12 bg-teal-500 rounded-lg flex items-center justify-center group-hover:bg-teal-600 transition-colors shadow-lg shadow-teal-100">
             <Store className="w-7 h-7 text-white" />
           </div>
-          <span className="text-2xl font-semibold text-gray-900">SocioMart</span>
+          <span className="text-2xl font-black text-gray-900 tracking-tight">SocioMart</span>
         </Link>
 
-        <div className="bg-white rounded-2xl shadow-xl p-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-1">Register Your Shop</h1>
-          <p className="text-gray-600 mb-8">Join SocioMart as a vendor</p>
+        <div className="bg-white rounded-3xl shadow-xl p-10 border border-gray-100">
+          <div className="mb-10">
+            <h1 className="text-3xl font-black text-gray-900 mb-2 tracking-tight">Register Your Shop</h1>
+            <p className="text-gray-500 font-medium">Start selling to your society residents today</p>
+          </div>
 
           {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-600 rounded-lg text-sm">
+            <div className="mb-8 p-4 bg-red-50 border border-red-100 text-red-600 rounded-2xl text-sm font-semibold flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
+              <AlertCircle className="w-5 h-5 flex-shrink-0" />
               {error}
             </div>
           )}
 
-          <form className="space-y-5" onSubmit={handleSubmit}>
-
-            {/* ── Personal Info ── */}
-            <p className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Personal Info</p>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Full Name</label>
-              <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <Input type="text" name="full_name" placeholder="John Doe"
-                  className="pl-10" value={formData.full_name} onChange={handleChange} required />
+          <form className="space-y-8" onSubmit={handleSubmit}>
+            
+            {/* Personal Section */}
+            <div className="space-y-5">
+              <h2 className="text-xs font-black uppercase tracking-widest text-teal-600 border-b border-teal-50 pb-2">Business Owner Info</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-1">Full Name</label>
+                  <div className="relative group">
+                    <User className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-teal-500 transition-colors" />
+                    <Input type="text" name="full_name" placeholder="Owner Name"
+                      className="pl-11 h-12 rounded-xl bg-gray-50 border-gray-100 focus:bg-white focus:ring-teal-500/20 transition-all font-medium" 
+                      value={formData.full_name} onChange={handleChange} required />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-1">Email Address</label>
+                  <div className="relative group">
+                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-teal-500 transition-colors" />
+                    <Input type="email" name="email" placeholder="owner@email.com"
+                      className="pl-11 h-12 rounded-xl bg-gray-50 border-gray-100 focus:bg-white focus:ring-teal-500/20 transition-all font-medium" 
+                      value={formData.email} onChange={handleChange} required />
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-1">Password</label>
+                  <div className="relative group">
+                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-teal-500 transition-colors" />
+                    <Input type="password" name="password" placeholder="••••••••"
+                      className="pl-11 h-12 rounded-xl bg-gray-50 border-gray-100 focus:bg-white focus:ring-teal-500/20 transition-all font-medium" 
+                      value={formData.password} onChange={handleChange} required />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-1">Confirm Password</label>
+                  <div className="relative group">
+                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-teal-500 transition-colors" />
+                    <Input type="password" name="confirm_password" placeholder="••••••••"
+                      className="pl-11 h-12 rounded-xl bg-gray-50 border-gray-100 focus:bg-white focus:ring-teal-500/20 transition-all font-medium" 
+                      value={formData.confirm_password} onChange={handleChange} required />
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <Input type="email" name="email" placeholder="you@example.com"
-                  className="pl-10" value={formData.email} onChange={handleChange} required />
+            {/* Shop Section */}
+            <div className="space-y-5">
+              <h2 className="text-xs font-black uppercase tracking-widest text-teal-600 border-b border-teal-50 pb-2">Shop Details</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-1">Shop Name</label>
+                  <div className="relative group">
+                    <Store className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-teal-500 transition-colors" />
+                    <Input type="text" name="shop_name" placeholder="e.g. Society Greens"
+                      className="pl-11 h-12 rounded-xl bg-gray-50 border-gray-100 focus:bg-white focus:ring-teal-500/20 transition-all font-medium" 
+                      value={formData.shop_name} onChange={handleChange} required />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-1">Category</label>
+                  <div className="relative group">
+                    <Tag className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-teal-500 transition-colors pointer-events-none" />
+                    <select
+                      name="shop_category"
+                      value={formData.shop_category}
+                      onChange={handleChange}
+                      required
+                      className="w-full pl-11 pr-4 py-2 h-12 rounded-xl bg-gray-50 border-gray-100 text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:bg-white transition-all font-medium appearance-none"
+                    >
+                      <option value="">Select category</option>
+                      {CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-1">Business Description</label>
+                <div className="relative group">
+                  <FileText className="absolute left-4 top-4 w-4 h-4 text-gray-400 group-focus-within:text-teal-500 transition-colors" />
+                  <textarea
+                    name="description"
+                    placeholder="Briefly describe what you sell to society residents..."
+                    value={formData.description}
+                    onChange={handleChange}
+                    rows={3}
+                    className="w-full pl-11 pr-4 py-3 rounded-xl bg-gray-50 border-gray-100 focus:bg-white focus:ring-2 focus:ring-teal-500/20 transition-all font-medium outline-none resize-none"
+                  />
+                </div>
               </div>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Password</label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <Input type="password" name="password" placeholder="••••••••"
-                  className="pl-10" value={formData.password} onChange={handleChange} required />
-              </div>
-              <p className="text-xs text-gray-400 mt-1">Min 8 chars · uppercase · lowercase · number · special character</p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Confirm Password</label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <Input type="password" name="confirm_password" placeholder="••••••••"
-                  className="pl-10" value={formData.confirm_password} onChange={handleChange} required />
-              </div>
-            </div>
-
-            {/* ── Shop Info ── */}
-            <p className="text-sm font-semibold text-gray-500 uppercase tracking-wide pt-2">Shop Info</p>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Shop Name</label>
-              <div className="relative">
-                <Store className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <Input type="text" name="shop_name" placeholder="e.g. Green Grocery Store"
-                  className="pl-10" value={formData.shop_name} onChange={handleChange} required />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Category</label>
-              <div className="relative">
-                <Tag className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none" />
-                <select
-                  name="shop_category"
-                  value={formData.shop_category}
-                  onChange={handleChange}
-                  required
-                  className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500 appearance-none"
-                >
-                  <option value="">Select a category</option>
-                  {CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Description <span className="text-gray-400 font-normal">(optional)</span>
-              </label>
-              <div className="relative">
-                <FileText className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
-                <textarea
-                  name="description"
-                  placeholder="Tell residents about your shop..."
-                  value={formData.description}
-                  onChange={handleChange}
-                  rows={3}
-                  className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-start">
+            <div className="flex items-start bg-gray-50 p-4 rounded-2xl">
               <input type="checkbox" required
-                className="mt-1 rounded border-gray-300 text-teal-500 focus:ring-teal-500" />
-              <span className="ml-2 text-sm text-gray-600">
-                I agree to the Terms of Service and confirm I operate within the society
+                className="mt-1 w-4 h-4 rounded border-gray-300 text-teal-500 focus:ring-teal-500/20" />
+              <span className="ml-3 text-xs font-bold text-gray-500 leading-relaxed">
+                I agree to the <span className="text-teal-600">Merchant Terms</span> and confirm that my business operates within the local society guidelines.
               </span>
             </div>
 
             <Button type="submit" disabled={loading}
-              className="w-full bg-teal-500 hover:bg-teal-600 text-white py-6">
-              {loading ? 'Submitting Application...' : 'Submit Application'}
+              className="w-full h-16 bg-teal-500 hover:bg-teal-600 text-white rounded-2xl shadow-xl shadow-teal-100 hover:shadow-teal-200 transition-all font-black text-lg flex items-center justify-center gap-2">
+              {loading ? (
+                <div className="w-6 h-6 border-3 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <>
+                  Submit Application <ChevronRight className="w-5 h-5" />
+                </>
+              )}
             </Button>
           </form>
 
-          <div className="mt-6 text-center">
-            <p className="text-gray-600">
+          <div className="mt-10 pt-8 border-t border-gray-50 text-center space-y-4">
+            <p className="text-gray-500 font-medium">
               Already have an account?{' '}
-              <Link to="/login" className="text-teal-600 hover:text-teal-700 font-medium">
+              <Link to="/login" className="text-teal-600 hover:text-teal-700 font-bold decoration-2 underline-offset-4 hover:underline transition-all">
                 Sign in
               </Link>
             </p>
-            <p className="text-gray-600 mt-2">
-              Signing up as a resident?{' '}
-              <Link to="/signup" className="text-teal-600 hover:text-teal-700 font-medium">
-                Resident signup
-              </Link>
+            <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">
+              Are you a resident? <Link to="/signup" className="text-teal-500 hover:underline">Resident Signup</Link>
             </p>
           </div>
         </div>

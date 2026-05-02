@@ -14,7 +14,23 @@ export function MainLayout() {
   const isResident = role === 'resident';
   const isDashboard = location.pathname === '/dashboard';
   const isShop = location.pathname.startsWith('/shop/');
-  const showSearch = isResident && (isDashboard || isShop);
+  const showSearch = isResident && isDashboard && !isShop; // Only show global search on dashboard
+
+  /**
+   * Production-ready dashboard route resolver
+   * Handles role-based navigation and fallback for guests/loading states
+   */
+  const getDashboardRoute = () => {
+    if (!role) return '/';
+    
+    const dashboardMap: Record<string, string> = {
+      resident: '/dashboard',
+      vendor: '/vendor',
+      admin: '/admin'
+    };
+
+    return dashboardMap[role.toLowerCase()] || '/';
+  };
 
   const getInitials = (name: string) => {
     if (!name) return '??';
@@ -41,7 +57,7 @@ export function MainLayout() {
             <div className="flex items-center justify-between h-full gap-4">
               
               {/* 1. BRANDING */}
-              <Link to="/" className="flex flex-col flex-shrink-0 group">
+              <Link to={getDashboardRoute()} className="flex flex-col flex-shrink-0 group">
                 <div className="flex items-center gap-2">
                   <div className="p-1.5 bg-teal-500 rounded-lg group-hover:bg-teal-600 transition-colors">
                     <Store className="w-5 h-5 text-white" />

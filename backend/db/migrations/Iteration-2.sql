@@ -22,6 +22,7 @@ CREATE TABLE Users (
     full_name      NVARCHAR(100)  NOT NULL,
     email          NVARCHAR(150)  NOT NULL UNIQUE,
     password_hash  NVARCHAR(255)  NOT NULL,
+    profile_picture NVARCHAR(MAX) NULL,
     role_id        INT            NOT NULL DEFAULT 1,   -- 1 = resident by default
     is_active      BIT            NOT NULL DEFAULT 1,
     is_blocked     BIT            NOT NULL DEFAULT 0,
@@ -58,6 +59,7 @@ CREATE TABLE VendorProfiles (
     shop_name       NVARCHAR(100)  NOT NULL,
     shop_category   NVARCHAR(50)   NOT NULL,
     description     NVARCHAR(500)  NULL,
+    shop_image      NVARCHAR(MAX)  NULL,
     approval_status NVARCHAR(20)   NOT NULL DEFAULT 'pending',  -- 'pending','approved','rejected'
     approved_by     INT            NULL,
     approved_at     DATETIME2      NULL,
@@ -102,6 +104,7 @@ CREATE TABLE Products (
     stock        INT            NOT NULL DEFAULT 0,
     in_stock     BIT            NOT NULL DEFAULT 0,
     description  NVARCHAR(500)  NULL,
+    product_image NVARCHAR(MAX) NULL,
     created_at   DATETIME2      NOT NULL DEFAULT GETDATE(),
     updated_at   DATETIME2      NOT NULL DEFAULT GETDATE(),
 
@@ -137,3 +140,6 @@ CREATE TABLE OrderItems (
     CONSTRAINT FK_OrderItems_Orders   FOREIGN KEY (order_id)   REFERENCES Orders(order_id) ON DELETE CASCADE,
     CONSTRAINT FK_OrderItems_Products FOREIGN KEY (product_id) REFERENCES Products(product_id)
 );
+
+
+Select * from Users

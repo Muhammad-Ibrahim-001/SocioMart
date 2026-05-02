@@ -113,7 +113,7 @@ export async function getVendors(req, res) {
       SELECT
         vp.vendor_id,
         vp.shop_name,
-        vp.shop_category,
+        sc.category_name AS shop_category,
         vp.description,
         vp.approval_status,
         vp.created_at,
@@ -123,6 +123,7 @@ export async function getVendors(req, res) {
         u.is_blocked
       FROM VendorProfiles vp
       JOIN Users u ON u.user_id = vp.user_id
+      JOIN ShopCategories sc ON sc.category_id = vp.category_id
       ORDER BY vp.created_at DESC
     `);
 
@@ -147,7 +148,7 @@ export async function getPendingVendors(req, res) {
       SELECT
         vp.vendor_id,
         vp.shop_name,
-        vp.shop_category,
+        sc.category_name AS shop_category,
         vp.description,
         vp.approval_status,
         vp.created_at,
@@ -156,6 +157,7 @@ export async function getPendingVendors(req, res) {
         u.email
       FROM VendorProfiles vp
       JOIN Users u ON u.user_id = vp.user_id
+      JOIN ShopCategories sc ON sc.category_id = vp.category_id
       WHERE vp.approval_status = 'pending'
       ORDER BY vp.created_at ASC
     `);

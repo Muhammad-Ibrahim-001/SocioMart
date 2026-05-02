@@ -49,15 +49,16 @@ export async function getProfile(req, res) {
   try {
     const pool = await getPool();
 
-    const result = await pool.request()
+      const result = await pool.request()
       .input('user_id', sql.Int, req.user.user_id)
       .query(`
         SELECT
-          vp.vendor_id, vp.shop_name, vp.shop_category,
-          vp.description, vp.approval_status,
+          vp.vendor_id, vp.shop_name, sc.category_name as shop_category,
+          vp.description, vp.approval_status, vp.shop_image,
           u.full_name, u.email
         FROM VendorProfiles vp
         JOIN Users u ON u.user_id = vp.user_id
+        JOIN ShopCategories sc ON sc.category_id = vp.category_id
         WHERE vp.user_id = @user_id
       `);
 
@@ -78,7 +79,7 @@ export async function getProfile(req, res) {
 //  PUT /api/vendor/profile
 // ─────────────────────────────────────────────────────────────
 export async function updateProfile(req, res) {
-  const { shop_name, shop_category, description } = req.body;
+  const { shop_name, shop_category, description, shop_image } = req.body;
 
   if (!shop_name || !shop_category) {
     return res.status(400).json({ success: false, message: 'Shop name and category are required.' });
@@ -87,14 +88,28 @@ export async function updateProfile(req, res) {
   try {
     const pool = await getPool();
 
+    // Resolve category name to ID
+    const catResult = await pool.request()
+      .input('cat_name', sql.NVarChar, shop_category)
+      .query('SELECT category_id FROM ShopCategories WHERE category_name = @cat_name');
+    
+    let category_id = catResult.recordset[0]?.category_id;
+    
+    // Fallback for new categories or typos
+    if (!category_id) {
+       const otherResult = await pool.request().query("SELECT category_id FROM ShopCategories WHERE category_name = 'Other'");
+       category_id = otherResult.recordset[0].category_id;
+    }
+
     await pool.request()
       .input('user_id',       sql.Int,          req.user.user_id)
       .input('shop_name',     sql.NVarChar(100), shop_name)
-      .input('shop_category', sql.NVarChar(50),  shop_category)
+      .input('category_id',   sql.Int,           category_id)
       .input('description',   sql.NVarChar(500), description || '')
+      .input('shop_image',    sql.NVarChar(sql.MAX), shop_image || null)
       .query(`
         UPDATE VendorProfiles
-        SET shop_name = @shop_name, shop_category = @shop_category, description = @description
+        SET shop_name = @shop_name, category_id = @category_id, description = @description, shop_image = @shop_image
         WHERE user_id = @user_id
       `);
 
@@ -120,7 +135,7 @@ export async function getProducts(req, res) {
     const result = await pool.request()
       .input('vendor_id', sql.Int, vendor_id)
       .query(`
-        SELECT product_id, name, category, price, stock, in_stock, description, created_at
+        SELECT product_id, name, category, price, stock, in_stock, description, product_image, created_at
         FROM Products
         WHERE vendor_id = @vendor_id
         ORDER BY created_at DESC
@@ -139,7 +154,7 @@ export async function getProducts(req, res) {
 //  POST /api/vendor/products
 // ─────────────────────────────────────────────────────────────
 export async function addProduct(req, res) {
-  const { name, category, price, stock, description } = req.body;
+  const { name, category, price, stock, description, product_image } = req.body;
 
   if (!name || !category || price == null) {
     return res.status(400).json({ success: false, message: 'Name, category, and price are required.' });
@@ -159,10 +174,11 @@ export async function addProduct(req, res) {
       .input('stock',       sql.Int,            stock || 0)
       .input('in_stock',    sql.Bit,            stock > 0 ? 1 : 0)
       .input('description', sql.NVarChar(500),  description || '')
+      .input('product_image', sql.NVarChar(sql.MAX), product_image || null)
       .query(`
-        INSERT INTO Products (vendor_id, name, category, price, stock, in_stock, description)
+        INSERT INTO Products (vendor_id, name, category, price, stock, in_stock, description, product_image)
         OUTPUT INSERTED.product_id
-        VALUES (@vendor_id, @name, @category, @price, @stock, @in_stock, @description)
+        VALUES (@vendor_id, @name, @category, @price, @stock, @in_stock, @description, @product_image)
       `);
 
     return res.status(201).json({
@@ -183,7 +199,7 @@ export async function addProduct(req, res) {
 // ─────────────────────────────────────────────────────────────
 export async function updateProduct(req, res) {
   const product_id = parseInt(req.params.id);
-  const { name, category, price, stock, description } = req.body;
+  const { name, category, price, stock, description, product_image } = req.body;
 
   if (isNaN(product_id)) return res.status(400).json({ success: false, message: 'Invalid product ID.' });
 
@@ -200,11 +216,12 @@ export async function updateProduct(req, res) {
       .input('stock',       sql.Int,            stock ?? 0)
       .input('in_stock',    sql.Bit,            stock > 0 ? 1 : 0)
       .input('description', sql.NVarChar(500),  description || '')
+      .input('product_image', sql.NVarChar(sql.MAX), product_image || null)
       .query(`
         UPDATE Products
         SET name = @name, category = @category, price = @price,
             stock = @stock, in_stock = @in_stock,
-            description = @description, updated_at = GETDATE()
+            description = @description, product_image = @product_image, updated_at = GETDATE()
         WHERE product_id = @product_id AND vendor_id = @vendor_id
       `);
 

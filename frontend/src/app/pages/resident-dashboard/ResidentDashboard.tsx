@@ -2,10 +2,12 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Search, Star, ArrowRight, Store, RefreshCw, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
-import { Footer } from '../components/Footer';
-import { Button } from '../components/ui/button';
-import { Badge }  from '../components/ui/badge';
-import { useDebounce } from '../hooks/useDebounce';
+import { Footer } from '../../components/Footer';
+import { Button } from '../../components/ui/button';
+import { Badge }  from '../../components/ui/badge';
+import { useDebounce } from '../../hooks/useDebounce';
+import { useAuth } from '../../hooks/useAuth';
+import { apiClient } from '../../utils/apiClient';
 
 const CATEGORY_MAP = [
   { name: 'All', icon: '🏪' },
@@ -19,7 +21,6 @@ const CATEGORY_MAP = [
   { name: 'Other', icon: '📦' }
 ];
 
-// 1. Memoized Shop Card to prevent re-renders on every keystroke
 const ShopCard = React.memo(({ shop }: { shop: any }) => (
   <div className="bg-white rounded-3xl shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-500 overflow-hidden border border-gray-100 group will-change-transform">
     <div className="h-52 bg-gray-100 relative overflow-hidden">
@@ -77,7 +78,6 @@ const ShopCard = React.memo(({ shop }: { shop: any }) => (
   </div>
 ));
 
-// 2. Skeleton Component
 const SkeletonCard = () => (
   <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden animate-pulse">
     <div className="h-52 bg-gray-200" />
@@ -97,23 +97,18 @@ const SkeletonCard = () => (
 );
 
 export function ResidentDashboard() {
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   
-  // State initialization optimized
   const [shops,            setShops]            = useState<any[]>([]);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [loading,          setLoading]          = useState(true);
   const [error,            setError]            = useState<string | null>(null);
   const [pagination,       setPagination]       = useState({ page: 1, limit: 12, total: 0, pages: 1 });
 
-  // Sync with Navbar search
   const urlSearch = searchParams.get('search') || '';
   const debouncedSearch = useDebounce(urlSearch, 400);
   
-  // Memoized user data to avoid redundant parsing
-  const user = useMemo(() => JSON.parse(localStorage.getItem('user') || '{}'), []);
-
-  // Memoized greeting
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
     if (hour < 12) return 'morning';
@@ -125,26 +120,21 @@ export function ResidentDashboard() {
     try {
       setLoading(true);
       setError(null);
-      const token = localStorage.getItem('token');
       
-      const params = new URLSearchParams({
-        search: debouncedSearch,
-        category: selectedCategory,
-        page: pageToFetch.toString(),
-        limit: '12' // Hardcoded to avoid dependency on pagination state
-      });
-
-      console.log('[FETCH]', params.toString());
-      const res = await fetch(`http://localhost:5000/api/resident/shops?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const response = await apiClient<{ shops: any[], pagination: any }>('/resident/shops', {
+        params: {
+          search: debouncedSearch,
+          category: selectedCategory,
+          page: pageToFetch.toString(),
+          limit: '12'
+        }
       });
       
-      const data = await res.json();
-      if (data.success) {
-        setShops(data.shops);
-        setPagination(data.pagination);
+      if (response.success) {
+        setShops(response.shops);
+        setPagination(response.pagination);
       } else {
-        throw new Error(data.message || 'Failed to fetch shops');
+        throw new Error(response.message || 'Failed to fetch shops');
       }
     } catch (err: any) {
       setError(err.message || 'Could not connect to the server.');
@@ -185,7 +175,7 @@ export function ResidentDashboard() {
       <section className="bg-gradient-to-b from-teal-50 to-white border-b border-gray-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-16">
           <p className="text-teal-600 font-bold tracking-tight mb-2">
-            Good {greeting}, {user.full_name || 'Resident'} 👋
+            Good {greeting}, {user?.full_name?.split(' ')[0] || 'Resident'} 👋
           </p>
           <h1 className="text-4xl md:text-5xl font-black text-gray-900 mb-8 tracking-tight">
             Discover Local Shops

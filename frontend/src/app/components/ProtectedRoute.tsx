@@ -1,5 +1,6 @@
 // app/components/ProtectedRoute.tsx
 import { Navigate } from 'react-router';
+import { useAuth } from '../hooks/useAuth';
 
 interface Props {
   children: React.ReactNode;
@@ -7,34 +8,39 @@ interface Props {
 }
 
 export function ProtectedRoute({ children, allowedRoles }: Props) {
-  const token = localStorage.getItem('token');
-  const userRaw = localStorage.getItem('user');
+  const { user, token, role, loading, logout } = useAuth();
 
-  // 1. Not logged in at all → go to login
-  if (!token || !userRaw) {
+  // 1. Wait for auth initialization
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="w-10 h-10 border-4 border-teal-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  // 2. Not logged in at all → go to login
+  if (!token || !user) {
     return <Navigate to="/login" replace />;
   }
 
-  // 2. Check token expiry (decode JWT payload without a library)
+  // 3. Check token expiry
   try {
     const payload = JSON.parse(atob(token.split('.')[1]));
     const isExpired = payload.exp * 1000 < Date.now();
     if (isExpired) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      logout(); // This clears state and redirects
       return <Navigate to="/login" replace />;
     }
   } catch {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    logout();
     return <Navigate to="/login" replace />;
   }
 
-  // 3. Role check
+  // 4. Role check
   if (allowedRoles && allowedRoles.length > 0) {
-    const user = JSON.parse(userRaw);
-    const role = user.role_name || user.role;
-    if (!allowedRoles.includes(role)) {
+    const currentRole = role?.toLowerCase();
+    if (!currentRole || !allowedRoles.includes(currentRole)) {
       return <Navigate to="/unauthorized" replace />;
     }
   }
