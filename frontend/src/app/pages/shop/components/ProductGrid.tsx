@@ -7,6 +7,7 @@ interface ProductGridProps {
   products: any[];
   shopId: string;
   shopName: string;
+  deliveryFee: number;
   pagination: any;
   currentPage: number;
   onPageChange: (page: number) => void;
@@ -17,6 +18,7 @@ export function ProductGrid({
   products, 
   shopId, 
   shopName, 
+  deliveryFee,
   pagination, 
   currentPage, 
   onPageChange,
@@ -53,6 +55,7 @@ export function ProductGrid({
             product={product} 
             shopId={shopId} 
             shopName={shopName} 
+            deliveryFee={deliveryFee}
           />
         ))}
       </div>

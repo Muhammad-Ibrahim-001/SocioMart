@@ -4,10 +4,6 @@ import { isShopOpen } from '../utils/shopUtils.js';
 
 // ─────────────────────────────────────────────────────────────
 //  GET /api/resident/shops
-//  All approved vendors (shops)
-// ─────────────────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────
-//  GET /api/resident/shops
 //  All approved vendors (shops) with search, filter, and pagination
 // ─────────────────────────────────────────────────────────────
 export async function getShops(req, res) {
@@ -23,7 +19,6 @@ export async function getShops(req, res) {
     const pool = await getPool();
     const offset = (page - 1) * limit;
 
-    // We use COUNT(*) OVER() to get total count for pagination while fetching current page
     const query = `
       SELECT
         vp.vendor_id,
@@ -34,8 +29,11 @@ export async function getShops(req, res) {
         sc.primary_color,
         sc.secondary_color,
         vp.avg_delivery_time,
+        vp.opening_time,
+        vp.closing_time,
+        vp.is_accepting_orders,
         u.full_name AS owner_name,
-        (SELECT COUNT(*) FROM Products p WHERE p.vendor_id = vp.vendor_id AND p.in_stock = 1) AS product_count,
+        (SELECT COUNT(*) FROM Products p WHERE p.vendor_id = vp.vendor_id AND p.in_stock = 1 AND (p.is_deleted = 0 OR p.is_deleted IS NULL)) AS product_count,
         COUNT(*) OVER() AS total_count
       FROM VendorProfiles vp
       JOIN Users u ON u.user_id = vp.user_id
@@ -99,7 +97,8 @@ export async function getShopDetails(req, res) {
           vp.vendor_id, vp.shop_name, sc.category_name AS shop_category, vp.description, vp.shop_image,
           u.full_name AS owner_name,
           sc.primary_color, sc.secondary_color,
-          vp.avg_delivery_time, vp.opening_time, vp.closing_time
+          vp.avg_delivery_time, vp.opening_time, vp.closing_time, vp.is_accepting_orders,
+          vp.delivery_fee
         FROM VendorProfiles vp
         JOIN Users u ON u.user_id = vp.user_id
         JOIN ShopCategories sc ON sc.category_id = vp.category_id
@@ -117,14 +116,14 @@ export async function getShopDetails(req, res) {
       .query(`
         SELECT product_id, name, category, price, stock, in_stock, description, product_image
         FROM Products
-        WHERE vendor_id = @vendor_id
+        WHERE vendor_id = @vendor_id AND (is_deleted = 0 OR is_deleted IS NULL)
         ORDER BY category, name
       `);
 
     const shop = shopResult.recordset[0];
     
-    // Add real-time status calculation
-    shop.isOpen = isShopOpen(shop.opening_time, shop.closing_time);
+    // Add real-time status calculation (taking vacation mode into account)
+    shop.isOpen = isShopOpen(shop.opening_time, shop.closing_time) && (shop.is_accepting_orders !== false);
 
     return res.json({
       success:  true,
@@ -147,7 +146,6 @@ export async function getShopDetailsV2(req, res) {
   const vendor_id = parseInt(req.params.vendorId);
   let { page = 1, limit = 12, category = 'All', search = '' } = req.query;
 
-  // 1. Validation & Parsing
   if (isNaN(vendor_id)) return res.status(400).json({ success: false, message: 'Invalid shop ID.' });
   
   page = parseInt(page);
@@ -159,15 +157,14 @@ export async function getShopDetailsV2(req, res) {
     const pool = await getPool();
     const offset = (page - 1) * limit;
 
-    // 2. Fetch Shop Metadata (Fast query, single row)
     const shopResult = await pool.request()
       .input('vendor_id', sql.Int, vendor_id)
       .query(`
         SELECT
           vp.vendor_id, vp.shop_name, sc.category_name as shop_category, 
           vp.description, vp.shop_image, vp.avg_delivery_time,
-          vp.opening_time, vp.closing_time,
-          sc.primary_color, sc.secondary_color,
+          vp.opening_time, vp.closing_time, vp.is_accepting_orders,
+          sc.primary_color, sc.secondary_color, vp.delivery_fee,
           (SELECT AVG(CAST(rating AS DECIMAL(3,2))) FROM ShopReviews WHERE vendor_id = vp.vendor_id) as avg_rating,
           (SELECT COUNT(*) FROM ShopReviews WHERE vendor_id = vp.vendor_id) as total_reviews
         FROM VendorProfiles vp
@@ -178,12 +175,8 @@ export async function getShopDetailsV2(req, res) {
     const shop = shopResult.recordset[0];
     if (!shop) return res.status(404).json({ success: false, message: 'Shop not found.' });
 
-    // Attach real-time operational status
-    shop.isOpen = isShopOpen(shop.opening_time, shop.closing_time);
+    shop.isOpen = isShopOpen(shop.opening_time, shop.closing_time) && (shop.is_accepting_orders !== false);
 
-    // 3. Fetch Paginated & Filtered Products
-    // We use COUNT(*) OVER() to avoid a separate COUNT query (Optimization)
-    // We use the IX_Products_VendorCategory index we created in Phase 1
     const productsResult = await pool.request()
       .input('vendor_id', sql.Int,      vendor_id)
       .input('category',  sql.NVarChar, category)
@@ -195,7 +188,7 @@ export async function getShopDetailsV2(req, res) {
           product_id, name, category, price, stock, in_stock, description, product_image,
           COUNT(*) OVER() AS total_count
         FROM Products
-        WHERE vendor_id = @vendor_id
+        WHERE vendor_id = @vendor_id AND (is_deleted = 0 OR is_deleted IS NULL)
           AND (@category = 'All' OR category = @category)
           AND (@search = '' OR name LIKE '%' + @search + '%' OR description LIKE '%' + @search + '%')
         ORDER BY category, name
@@ -205,7 +198,6 @@ export async function getShopDetailsV2(req, res) {
     const products = productsResult.recordset;
     const totalProducts = products.length > 0 ? products[0].total_count : 0;
 
-    // 4. Return Structured Response
     return res.json({
       success: true,
       shop,
@@ -235,385 +227,285 @@ export async function getShopDetailsV2(req, res) {
 // ─────────────────────────────────────────────────────────────
 export async function placeOrder(req, res) {
   const { vendor_id, items } = req.body;
-  // items: [{ product_id, quantity }]
 
   if (!vendor_id || !items || items.length === 0) {
     return res.status(400).json({ success: false, message: 'vendor_id and items are required.' });
   }
 
-  try {
-    const pool = await getPool();
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
 
-    // 1. Validate products and calculate total
+  try {
+    await transaction.begin();
+    const request = new sql.Request(transaction);
+
+    const shopResult = await request
+      .input('v_id', sql.Int, vendor_id)
+      .query(`
+        SELECT vp.opening_time, vp.closing_time, vp.is_accepting_orders, 
+               vp.delivery_fee, vp.commission_rate,
+               u.is_active, u.is_blocked
+        FROM VendorProfiles vp
+        JOIN Users u ON u.user_id = vp.user_id
+        WHERE vp.vendor_id = @v_id
+      `);
+    
+    const shop = shopResult.recordset[0];
+    if (!shop) throw new Error('SHOP_NOT_FOUND');
+    if (shop.is_blocked) throw new Error('VENDOR_BLOCKED');
+    if (!shop.is_active) throw new Error('VENDOR_INACTIVE');
+    if (shop.is_accepting_orders === false) throw new Error('SHOP_PAUSED');
+    if (!isShopOpen(shop.opening_time, shop.closing_time)) throw new Error('SHOP_CLOSED');
+
+    const commission_rate = shop.commission_rate || 5.0;
+
     let total_price = 0;
-    const enrichedItems = [];
+    const orderItems = [];
 
     for (const item of items) {
-      const result = await pool.request()
-        .input('product_id', sql.Int, item.product_id)
-        .input('vendor_id',  sql.Int, vendor_id)
+      if (!item.product_id || !item.quantity || item.quantity <= 0) throw new Error('INVALID_ITEM');
+
+      const stockUpdate = await request
+        .input(`p_id_${item.product_id}`, sql.Int, item.product_id)
+        .input(`v_id_check_${item.product_id}`, sql.Int, vendor_id)
+        .input(`qty_${item.product_id}`, sql.Int, item.quantity)
         .query(`
-          SELECT product_id, name, price, in_stock, stock
-          FROM Products
-          WHERE product_id = @product_id AND vendor_id = @vendor_id
+          UPDATE Products
+          SET stock = stock - @qty_${item.product_id},
+              in_stock = CASE WHEN (stock - @qty_${item.product_id}) <= 0 THEN 0 ELSE 1 END,
+              updated_at = GETDATE()
+          OUTPUT INSERTED.name, INSERTED.price
+          WHERE product_id = @p_id_${item.product_id}
+            AND vendor_id = @v_id_check_${item.product_id}
+            AND stock >= @qty_${item.product_id}
+            AND (is_deleted = 0 OR is_deleted IS NULL)
         `);
 
-      const product = result.recordset[0];
-
-      if (!product) {
-        return res.status(400).json({ success: false, message: `Product ${item.product_id} not found.` });
-      }
-      if (!product.in_stock || product.stock < item.quantity) {
-        return res.status(400).json({ success: false, message: `${product.name} is out of stock.` });
+      if (stockUpdate.rowsAffected[0] === 0) {
+        const check = await request.query(`SELECT name FROM Products WHERE product_id = @p_id_${item.product_id}`);
+        const p = check.recordset[0];
+        if (!p) throw new Error(`PRODUCT_NOT_FOUND:${item.product_id}`);
+        throw new Error(`INSUFFICIENT_STOCK:${p.name}`);
       }
 
-      total_price += product.price * item.quantity;
-      enrichedItems.push({ ...item, unit_price: product.price });
+      const product = stockUpdate.recordset[0];
+      total_price += (product.price * item.quantity);
+      orderItems.push({ product_id: item.product_id, quantity: item.quantity, unit_price: product.price });
     }
 
-    // 2. Insert Order
-    const orderInsert = await pool.request()
-      .input('resident_id', sql.Int,           req.user.user_id)
-      .input('vendor_id',   sql.Int,           vendor_id)
-      .input('total_price', sql.Decimal(10,2), total_price)
+    const commission_amount = (total_price * commission_rate) / 100;
+
+    const orderInsert = await request
+      .input('res_id',     sql.Int,           req.user.user_id)
+      .input('vend_id',    sql.Int,           vendor_id)
+      .input('total_p',    sql.Decimal(10,2), total_price + Number(shop.delivery_fee))
+      .input('d_fee',      sql.Decimal(10,2), shop.delivery_fee)
+      .input('comm_rate',  sql.Decimal(5,2),  commission_rate)
+      .input('comm_amt',   sql.Decimal(10,2), commission_amount)
       .query(`
-        INSERT INTO Orders (resident_id, vendor_id, total_price, status)
+        INSERT INTO Orders (resident_id, vendor_id, total_price, delivery_fee, status, commission_rate, commission_amount, created_at, updated_at)
         OUTPUT INSERTED.order_id
-        VALUES (@resident_id, @vendor_id, @total_price, 'pending')
+        VALUES (@res_id, @vend_id, @total_p, @d_fee, 'pending', @comm_rate, @comm_amt, GETDATE(), GETDATE())
       `);
 
     const order_id = orderInsert.recordset[0].order_id;
 
-    // 3. Insert Order Items + reduce stock
-    for (const item of enrichedItems) {
-      await pool.request()
-        .input('order_id',   sql.Int,           order_id)
-        .input('product_id', sql.Int,           item.product_id)
-        .input('quantity',   sql.Int,           item.quantity)
-        .input('unit_price', sql.Decimal(10,2), item.unit_price)
+    for (const oi of orderItems) {
+      await request
+        .input(`oi_order_${oi.product_id}`, sql.Int,           order_id)
+        .input(`oi_prod_${oi.product_id}`,  sql.Int,           oi.product_id)
+        .input(`oi_qty_${oi.product_id}`,   sql.Int,           oi.quantity)
+        .input(`oi_price_${oi.product_id}`, sql.Decimal(10,2), oi.unit_price)
         .query(`
           INSERT INTO OrderItems (order_id, product_id, quantity, unit_price)
-          VALUES (@order_id, @product_id, @quantity, @unit_price)
-        `);
-
-      // Reduce stock
-      await pool.request()
-        .input('product_id', sql.Int, item.product_id)
-        .input('quantity',   sql.Int, item.quantity)
-        .query(`
-          UPDATE Products
-          SET stock    = stock - @quantity,
-              in_stock = CASE WHEN (stock - @quantity) <= 0 THEN 0 ELSE 1 END,
-              updated_at = GETDATE()
-          WHERE product_id = @product_id
+          VALUES (@oi_order_${oi.product_id}, @oi_prod_${oi.product_id}, @oi_qty_${oi.product_id}, @oi_price_${oi.product_id})
         `);
     }
 
-    return res.status(201).json({
-      success:  true,
-      message:  'Order placed successfully!',
-      order_id,
-    });
+    await transaction.commit();
+    return res.status(201).json({ success: true, message: 'Order placed successfully!', order_id });
 
   } catch (err) {
-    console.error('[placeOrder]', err);
-    return res.status(500).json({ success: false, message: 'Server error.' });
+    if (transaction._isOccupied) await transaction.rollback();
+    let statusCode = 400;
+    let message = 'Failed to place order.';
+
+    if (err.message === 'SHOP_CLOSED') message = 'This shop is currently closed.';
+    else if (err.message === 'SHOP_PAUSED') message = 'This shop is currently taking a break.';
+    else if (err.message === 'SHOP_NOT_FOUND') message = 'Shop not found.';
+    else if (err.message === 'VENDOR_BLOCKED') message = 'This vendor is currently blocked.';
+    else if (err.message === 'VENDOR_INACTIVE') message = 'This vendor is currently inactive.';
+    else if (err.message.startsWith('INSUFFICIENT_STOCK')) message = `${err.message.split(':')[1]} is insufficient.`;
+    else { statusCode = 500; message = 'Internal server error.'; }
+
+    return res.status(statusCode).json({ success: false, message });
   }
 }
 
 
-// ─────────────────────────────────────────────────────────────
-//  GET /api/resident/orders
-//  All orders for logged-in resident
-// ─────────────────────────────────────────────────────────────
 export async function getMyOrders(req, res) {
-  try {
-    const pool = await getPool();
-
-    const ordersResult = await pool.request()
-      .input('resident_id', sql.Int, req.user.user_id)
-      .query(`
-        SELECT
-          o.order_id, o.status, o.total_price, o.created_at, o.updated_at,
-          vp.shop_name, sc.category_name AS shop_category
-        FROM Orders o
-        JOIN VendorProfiles vp ON vp.vendor_id = o.vendor_id
-        JOIN ShopCategories sc ON sc.category_id = vp.category_id
-        WHERE o.resident_id = @resident_id
-        ORDER BY o.created_at DESC
-      `);
-
-    const orders = ordersResult.recordset;
-
-    // Attach items to each order
-    if (orders.length > 0) {
-      const orderIds = orders.map(o => o.order_id).join(',');
-      const itemsResult = await pool.request().query(`
-        SELECT
-          oi.order_id, oi.quantity, oi.unit_price,
-          p.name AS product_name
-        FROM OrderItems oi
-        JOIN Products p ON p.product_id = oi.product_id
-        WHERE oi.order_id IN (${orderIds})
-      `);
-
-      const itemsByOrder = {};
-      itemsResult.recordset.forEach(item => {
-        if (!itemsByOrder[item.order_id]) itemsByOrder[item.order_id] = [];
-        itemsByOrder[item.order_id].push(item);
-      });
-
-      orders.forEach(order => {
-        order.items = itemsByOrder[order.order_id] || [];
-      });
-    }
-
-    return res.json({ success: true, orders });
-
-  } catch (err) {
-    console.error('[getMyOrders]', err);
-    return res.status(500).json({ success: false, message: 'Server error.' });
-  }
-}
-
-
-// ─────────────────────────────────────────────────────────────
-//  GET /api/resident/orders/:id
-//  Single order details for tracking
-// ─────────────────────────────────────────────────────────────
-export async function getOrderDetails(req, res) {
-  const order_id = parseInt(req.params.id);
-
-  if (isNaN(order_id)) {
-    return res.status(400).json({ success: false, message: 'Invalid order ID.' });
-  }
-
-  try {
-    const pool = await getPool();
-
-    const orderResult = await pool.request()
-      .input('order_id',    sql.Int, order_id)
-      .input('resident_id', sql.Int, req.user.user_id)
-      .query(`
-        SELECT
-          o.order_id, o.status, o.total_price, o.created_at, o.updated_at,
-          vp.shop_name, sc.category_name AS shop_category,
-          r.flat_number
-        FROM Orders o
-        JOIN VendorProfiles vp ON vp.vendor_id = o.vendor_id
-        JOIN Residents r ON r.user_id = o.resident_id
-        JOIN ShopCategories sc ON sc.category_id = vp.category_id
-        WHERE o.order_id = @order_id AND o.resident_id = @resident_id
-      `);
-
-    const order = orderResult.recordset[0];
-    if (!order) {
-      return res.status(404).json({ success: false, message: 'Order not found.' });
-    }
-
-    // Get items
-    const itemsResult = await pool.request()
-      .input('order_id', sql.Int, order_id)
-      .query(`
-        SELECT oi.quantity, oi.unit_price, p.name AS product_name
-        FROM OrderItems oi
-        JOIN Products p ON p.product_id = oi.product_id
-        WHERE oi.order_id = @order_id
-      `);
-
-    order.items = itemsResult.recordset;
-
-    return res.json({ success: true, order });
-
-  } catch (err) {
-    console.error('[getOrderDetails]', err);
-    return res.status(500).json({ success: false, message: 'Server error.' });
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-//  GET /api/resident/profile
-// ─────────────────────────────────────────────────────────────
-export async function getProfile(req, res) {
-  try {
-    const pool = await getPool();
-    const result = await pool.request()
-      .input('user_id', sql.Int, req.user.user_id)
-      .query(`
-        SELECT u.full_name, u.email, u.profile_picture, r.flat_number
-        FROM Users u
-        JOIN Residents r ON r.user_id = u.user_id
-        WHERE u.user_id = @user_id
-      `);
-
-    if (!result.recordset[0]) {
-      return res.status(404).json({ success: false, message: 'Profile not found.' });
-    }
-
-    return res.json({ success: true, profile: result.recordset[0] });
-
-  } catch (err) {
-    console.error('[getProfile]', err);
-    return res.status(500).json({ success: false, message: 'Server error.' });
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-//  PUT /api/resident/profile
-// ─────────────────────────────────────────────────────────────
-export async function updateProfile(req, res) {
-  const { full_name, flat_number, profile_picture } = req.body;
-
-  if (!full_name || !flat_number) {
-    return res.status(400).json({ success: false, message: 'full_name and flat_number are required.' });
-  }
-
-  try {
-    const pool = await getPool();
-
-    // 1. Update Users table
-    await pool.request()
-      .input('user_id',         sql.Int,      req.user.user_id)
-      .input('full_name',       sql.NVarChar, full_name)
-      .input('profile_picture', sql.NVarChar, profile_picture || null)
-      .query(`
-        UPDATE Users
-        SET full_name = @full_name, profile_picture = @profile_picture, updated_at = GETDATE()
-        WHERE user_id = @user_id
-      `);
-
-    // 2. Update Residents table
-    await pool.request()
-      .input('user_id',     sql.Int,      req.user.user_id)
-      .input('flat_number', sql.NVarChar, flat_number)
-      .query(`
-        UPDATE Residents
-        SET flat_number = @flat_number
-        WHERE user_id = @user_id
-      `);
-
-    return res.json({ success: true, message: 'Profile updated successfully!' });
-
-  } catch (err) {
-    console.error('[updateProfile]', err);
-    return res.status(500).json({ success: false, message: 'Server error.' });
-  }
-}
-
-/**
- * GET /api/resident/shops/:vendorId/reviews
- * Returns paginated reviews for a specific shop
- */
-export async function getShopReviews(req, res) {
-  const { vendorId } = req.params;
-  const page  = parseInt(req.query.page) || 1;
-  const limit = parseInt(req.query.limit) || 5;
+  let { page = 1, limit = 10 } = req.query;
+  page = parseInt(page); limit = parseInt(limit);
   const offset = (page - 1) * limit;
 
   try {
     const pool = await getPool();
-    
-    const reviewsResult = await pool.request()
-      .input('vendor_id', sql.Int, vendorId)
-      .input('offset',    sql.Int, offset)
-      .input('limit',     sql.Int, limit)
+    const ordersResult = await pool.request()
+      .input('rid', sql.Int, req.user.user_id)
+      .input('offset', sql.Int, offset)
+      .input('limit', sql.Int, limit)
       .query(`
-        SELECT 
-          sr.review_id, sr.rating, sr.comment, sr.created_at,
-          u.full_name as author_name,
-          COUNT(*) OVER() as total_count
-        FROM ShopReviews sr
-        JOIN Users u ON sr.resident_id = u.user_id
-        WHERE sr.vendor_id = @vendor_id
-        ORDER BY sr.created_at DESC
+        SELECT o.order_id, o.status, o.total_price, o.created_at, vp.shop_name, COUNT(*) OVER() as total_count
+        FROM Orders o
+        JOIN VendorProfiles vp ON o.vendor_id = vp.vendor_id
+        WHERE o.resident_id = @rid
+        ORDER BY o.created_at DESC
         OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
       `);
 
-    const totalReviews = reviewsResult.recordset.length > 0 ? reviewsResult.recordset[0].total_count : 0;
+    const orders = ordersResult.recordset;
+    if (orders.length > 0) {
+      const orderIds = orders.map(o => o.order_id).join(',');
+      const items = await pool.request().query(`
+        SELECT oi.order_id, oi.quantity, p.name as product_name
+        FROM OrderItems oi JOIN Products p ON p.product_id = oi.product_id
+        WHERE oi.order_id IN (${orderIds})
+      `);
+      const itemsMap = {};
+      items.recordset.forEach(i => { if(!itemsMap[i.order_id]) itemsMap[i.order_id] = []; itemsMap[i.order_id].push(i); });
+      orders.forEach(o => o.items = itemsMap[o.order_id] || []);
+    }
 
-    return res.json({
-      success: true,
-      reviews: reviewsResult.recordset.map(r => ({
-        id: r.review_id,
-        rating: r.rating,
-        comment: r.comment,
-        author: r.author_name,
-        date: r.created_at
-      })),
-      pagination: {
-        page,
-        limit,
-        totalReviews,
-        totalPages: Math.ceil(totalReviews / limit)
-      }
-    });
-  } catch (err) {
-    console.error('[getShopReviews]', err);
-    return res.status(500).json({ success: false, message: 'Failed to fetch reviews.' });
-  }
+    return res.json({ success: true, orders, pagination: { page, limit, total: orders[0]?.total_count || 0 } });
+  } catch (err) { return res.status(500).json({ success: false }); }
 }
 
+
+export async function getOrderDetails(req, res) {
+  const order_id = parseInt(req.params.id);
+  try {
+    const pool = await getPool();
+    const orderResult = await pool.request()
+      .input('oid', sql.Int, order_id)
+      .input('rid', sql.Int, req.user.user_id)
+      .query(`
+        SELECT o.*, vp.shop_name, r.flat_number
+        FROM Orders o
+        JOIN VendorProfiles vp ON o.vendor_id = vp.vendor_id
+        JOIN Residents r ON r.user_id = o.resident_id
+        WHERE o.order_id = @oid AND o.resident_id = @rid
+      `);
+    const order = orderResult.recordset[0];
+    if (!order) return res.status(404).json({ success: false });
+    const items = await pool.request().input('oid', sql.Int, order_id).query(`
+      SELECT oi.*, p.name as product_name FROM OrderItems oi JOIN Products p ON p.product_id = oi.product_id WHERE oi.order_id = @oid
+    `);
+    order.items = items.recordset;
+    return res.json({ success: true, order });
+  } catch (err) { return res.status(500).json({ success: false }); }
+}
+
+
+export async function cancelOrder(req, res) {
+  const order_id = parseInt(req.params.id);
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
+  try {
+    await transaction.begin();
+    const request = new sql.Request(transaction);
+    const order = (await request.input('oid', sql.Int, order_id).input('rid', sql.Int, req.user.user_id).query(`SELECT status FROM Orders WHERE order_id = @oid AND resident_id = @rid`)).recordset[0];
+    if (!order || order.status !== 'pending') throw new Error('INVALID');
+
+    await request.query(`UPDATE Orders SET status = 'cancelled', updated_at = GETDATE() WHERE order_id = ${order_id}`);
+    const items = (await request.query(`SELECT product_id, quantity FROM OrderItems WHERE order_id = ${order_id}`)).recordset;
+    for (const i of items) { await request.query(`UPDATE Products SET stock = stock + ${i.quantity}, in_stock = 1 WHERE product_id = ${i.product_id}`); }
+    await transaction.commit();
+    return res.json({ success: true, message: 'Cancelled' });
+  } catch (err) { if (transaction._isOccupied) await transaction.rollback(); return res.status(400).json({ success: false }); }
+}
+
+
+export async function getProfile(req, res) {
+  try {
+    const pool = await getPool();
+    const result = await pool.request().input('uid', sql.Int, req.user.user_id).query(`
+      SELECT u.full_name, u.email, r.phone_number, r.flat_number FROM Users u JOIN Residents r ON u.user_id = r.user_id WHERE u.user_id = @uid
+    `);
+    return res.json({ success: true, profile: result.recordset[0] });
+  } catch (err) { return res.status(500).json({ success: false }); }
+}
+
+
+export async function updateProfile(req, res) {
+  const { full_name, phone_number } = req.body;
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
+  try {
+    await transaction.begin();
+    const request = new sql.Request(transaction);
+    await request.input('uid', sql.Int, req.user.user_id).input('name', sql.NVarChar, full_name).query(`UPDATE Users SET full_name = @name WHERE user_id = @uid`);
+    await request.input('uid', sql.Int, req.user.user_id).input('phone', sql.NVarChar, phone_number).query(`UPDATE Residents SET phone_number = @phone WHERE user_id = @uid`);
+    await transaction.commit();
+    return res.json({ success: true });
+  } catch (err) { if (transaction._isOccupied) await transaction.rollback(); return res.status(500).json({ success: false }); }
+}
+
+
+export async function getShopReviews(req, res) {
+  const { vendorId } = req.params;
+  try {
+    const pool = await getPool();
+    const result = await pool.request().input('vid', sql.Int, vendorId).query(`
+      SELECT sr.*, u.full_name as author_name FROM ShopReviews sr JOIN Users u ON sr.resident_id = u.user_id WHERE sr.vendor_id = @vid ORDER BY sr.created_at DESC
+    `);
+    return res.json({ success: true, reviews: result.recordset });
+  } catch (err) { return res.status(500).json({ success: false }); }
+}
+
+
 export async function postShopReview(req, res) {
-  const vendor_id = parseInt(req.params.vendorId);
   const { rating, comment } = req.body;
+  const vendor_id = parseInt(req.params.vendorId);
+  try {
+    const pool = await getPool();
+    const order = (await pool.request().input('rid', sql.Int, req.user.user_id).input('vid', sql.Int, vendor_id).query(`
+      SELECT TOP 1 order_id FROM Orders WHERE resident_id = @rid AND vendor_id = @vid AND status IN ('delivered', 'completed')
+    `)).recordset[0];
+    if (!order) return res.status(403).json({ success: false, message: 'No delivered order' });
+    
+    await pool.request().input('vid', sql.Int, vendor_id).input('rid', sql.Int, req.user.user_id).input('rate', sql.Int, rating).input('msg', sql.NVarChar, comment).query(`
+      INSERT INTO ShopReviews (vendor_id, resident_id, rating, comment, created_at) VALUES (@vid, @rid, @rate, @msg, GETDATE())
+    `);
+    return res.json({ success: true });
+  } catch (err) { return res.status(500).json({ success: false }); }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  POST /api/resident/orders/:id/confirm
+// ─────────────────────────────────────────────────────────────
+export async function confirmOrder(req, res) {
+  const order_id = parseInt(req.params.id);
   const resident_id = req.user.user_id;
-
-  if (isNaN(vendor_id) || !rating) {
-    return res.status(400).json({ success: false, message: 'vendorId and rating are required.' });
-  }
-
-  const numRating = parseInt(rating);
-  if (isNaN(numRating) || numRating < 1 || numRating > 5) {
-    return res.status(400).json({ success: false, message: 'Rating must be between 1 and 5.' });
-  }
 
   try {
     const pool = await getPool();
-
-    // 1. Verify 'delivered' order exists for this resident and vendor
-    const orderCheck = await pool.request()
-      .input('resident_id', sql.Int, resident_id)
-      .input('vendor_id',   sql.Int, vendor_id)
+    const result = await pool.request()
+      .input('oid', sql.Int, order_id)
+      .input('rid', sql.Int, resident_id)
       .query(`
-        SELECT TOP 1 order_id 
-        FROM Orders 
-        WHERE resident_id = @resident_id 
-          AND vendor_id = @vendor_id 
+        UPDATE Orders 
+        SET status = 'completed', updated_at = GETDATE()
+        WHERE order_id = @oid AND resident_id = @rid 
           AND status = 'delivered'
       `);
 
-    if (orderCheck.recordset.length === 0) {
-      return res.status(403).json({ 
-        success: false, 
-        message: 'You can only review shops after receiving a delivered order from them.' 
-      });
+    if (result.rowsAffected[0] === 0) {
+      return res.status(400).json({ success: false, message: 'Order cannot be confirmed. It must be delivered first.' });
     }
 
-    // 2. Check if already reviewed
-    const existingReview = await pool.request()
-      .input('resident_id', sql.Int, resident_id)
-      .input('vendor_id',   sql.Int, vendor_id)
-      .query(`SELECT review_id FROM ShopReviews WHERE resident_id = @resident_id AND vendor_id = @vendor_id`);
-
-    if (existingReview.recordset.length > 0) {
-      return res.status(400).json({ success: false, message: 'You have already reviewed this shop.' });
-    }
-
-    // 3. Insert Review
-    await pool.request()
-      .input('vendor_id',   sql.Int,       vendor_id)
-      .input('resident_id', sql.Int,       resident_id)
-      .input('rating',      sql.Int,       numRating)
-      .input('comment',     sql.NVarChar,  comment || null)
-      .query(`
-        INSERT INTO ShopReviews (vendor_id, resident_id, rating, comment, created_at, updated_at)
-        VALUES (@vendor_id, @resident_id, @rating, @comment, GETDATE(), GETDATE())
-      `);
-
-    return res.status(201).json({ success: true, message: 'Review submitted successfully!' });
-
+    return res.json({ success: true, message: 'Order confirmed! Thank you for shopping.' });
   } catch (err) {
-    console.error('[postShopReview]', err);
-    return res.status(500).json({ success: false, message: 'Server error while submitting review.' });
+    console.error('[confirmOrder]', err);
+    return res.status(500).json({ success: false, message: 'Server error.' });
   }
-}
+}

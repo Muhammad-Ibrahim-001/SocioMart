@@ -11,7 +11,11 @@ import {
   deleteProduct,
   getOrders,
   updateOrderStatus,
+  getInsights,
+  toggleVacationMode,
+  postReviewReply
 } from '../controllers/vendorController.js';
+import { uploadShop, uploadProduct } from '../utils/upload.js';
 
 const router = Router();
 
@@ -21,12 +25,15 @@ router.use(authorize('vendor'));
 
 router.get('/stats',                  getStats);
 router.get('/profile',                getProfile);
-router.put('/profile',                updateProfile);
+router.put('/profile',                uploadShop, updateProfile);
 router.get('/products',               getProducts);
-router.post('/products',              addProduct);
-router.put('/products/:id',           updateProduct);
+router.post('/products',              uploadProduct, addProduct);
+router.put('/products/:id',           uploadProduct, updateProduct);
 router.delete('/products/:id',        deleteProduct);
 router.get('/orders',                 getOrders);
 router.patch('/orders/:id/status',    updateOrderStatus);
+router.get('/insights',               getInsights);
+router.post('/vacation-mode',         toggleVacationMode);
+router.post('/reviews/:id/reply',     postReviewReply);
 
 export default router;

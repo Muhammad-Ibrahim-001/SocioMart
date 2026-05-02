@@ -2,22 +2,26 @@
 import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard, Package, ShoppingBag, User,
-  Edit, Trash2, Check, X, Plus, Save, Camera, Image as ImageIcon, AlertCircle, Store
+  Edit, Trash2, Check, X, Plus, Save, Camera, Image as ImageIcon, AlertCircle, Store, TrendingUp, Sun, Moon
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Badge }  from '../../components/ui/badge';
 import { Input } from '../../components/ui/input';
-import { apiClient } from '../../utils/apiClient';
+import { apiClient, getAssetUrl } from '../../utils/apiClient';
 import { useAuth } from '../../hooks/useAuth';
+import InsightsPage from './InsightsPage';
 
-type Tab = 'dashboard' | 'products' | 'orders' | 'profile';
+type Tab = 'dashboard' | 'products' | 'orders' | 'profile' | 'insights';
 
 const STATUS_COLORS: Record<string, string> = {
-  pending:   'bg-yellow-100 text-yellow-700',
-  accepted:  'bg-blue-100 text-blue-700',
-  preparing: 'bg-purple-100 text-purple-700',
-  delivered: 'bg-green-100 text-green-700',
-  rejected:  'bg-red-100 text-red-700',
+  pending:          'bg-yellow-100 text-yellow-700',
+  accepted:         'bg-blue-100 text-blue-700',
+  preparing:        'bg-purple-100 text-purple-700',
+  out_for_delivery: 'bg-indigo-100 text-indigo-700',
+  delivered:        'bg-teal-100 text-teal-700',
+  completed:        'bg-green-100 text-green-700',
+  rejected:         'bg-red-100 text-red-700',
+  cancelled:        'bg-gray-100 text-gray-700',
 };
 
 const CATEGORIES = [
@@ -43,7 +47,16 @@ export function VendorDashboard() {
   const [productForm,     setProductForm]     = useState(emptyProduct);
   const [selectedProductFile, setSelectedProductFile] = useState<File | null>(null);
 
-  const [profileForm,    setProfileForm]    = useState({ shop_name: '', shop_category: '', description: '', shop_image: '' });
+  const [profileForm,    setProfileForm]    = useState({ 
+    shop_name: '',
+    shop_category: '',
+    description: '',
+    shop_image: '', 
+    is_accepting_orders: true,
+    delivery_fee: 20,
+    opening_time: '09:00',
+    closing_time: '21:00'
+  });
   const [selectedShopFile, setSelectedShopFile] = useState<File | null>(null);
   const [savingProfile,  setSavingProfile]  = useState(false);
 
@@ -64,10 +77,14 @@ export function VendorDashboard() {
     if (data.success) {
       setProfile(data.profile);
       setProfileForm({
-        shop_name:     data.profile.shop_name,
-        shop_category: data.profile.shop_category,
-        description:   data.profile.description || '',
-        shop_image:    data.profile.shop_image || '',
+        shop_name:           data.profile.shop_name,
+        shop_category:       data.profile.shop_category,
+        description:         data.profile.description || '',
+        shop_image:          data.profile.shop_image || '',
+        is_accepting_orders: data.profile.is_accepting_orders ?? true,
+        delivery_fee:        data.profile.delivery_fee || 20,
+        opening_time:        data.profile.opening_time ? data.profile.opening_time.slice(0, 5) : '09:00',
+        closing_time:        data.profile.closing_time ? data.profile.closing_time.slice(0, 5) : '21:00',
       });
     }
   }
@@ -89,6 +106,18 @@ export function VendorDashboard() {
   function showMsg(text: string, type: 'success' | 'error' = 'success') {
     setMessage({ type, text });
     setTimeout(() => setMessage(null), 5000);
+  }
+
+  async function handleToggleVacation() {
+    const newStatus = !profileForm.is_accepting_orders;
+    const res = await apiClient('/vendor/vacation-mode', {
+      method: 'POST',
+      body: JSON.stringify({ is_accepting_orders: newStatus })
+    });
+    if (res.success) {
+      setProfileForm({ ...profileForm, is_accepting_orders: newStatus });
+      showMsg(res.message);
+    }
   }
 
   async function handleSaveProduct() {
@@ -117,12 +146,24 @@ export function VendorDashboard() {
     }
   }
 
+  async function handleDeleteProduct(id: number) {
+    if (!confirm('Are you sure you want to remove this product from your shop?')) return;
+    const res = await apiClient(`/vendor/products/${id}`, { method: 'DELETE' });
+    if (res.success) {
+      showMsg(res.message);
+      loadProducts();
+    }
+  }
+
   async function handleSaveProfile() {
     setSavingProfile(true);
     const formData = new FormData();
     formData.append('shop_name', profileForm.shop_name);
     formData.append('shop_category', profileForm.shop_category);
     formData.append('description', profileForm.description);
+    formData.append('delivery_fee', profileForm.delivery_fee.toString());
+    formData.append('opening_time', profileForm.opening_time);
+    formData.append('closing_time', profileForm.closing_time);
     if (selectedShopFile) {
       formData.append('shop_image', selectedShopFile);
     }
@@ -135,7 +176,7 @@ export function VendorDashboard() {
     if (data.success) {
       showMsg(data.message || 'Profile updated');
       setProfile(data.profile);
-      updateUser({ full_name: profileForm.shop_name }); // Keep layout in sync
+      updateUser({ full_name: profileForm.shop_name });
       setSelectedShopFile(null);
     } else {
       showMsg(data.message || 'Error updating profile', 'error');
@@ -161,9 +202,10 @@ export function VendorDashboard() {
           <nav className="space-y-2">
             {[
               { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-              { id: 'products',  label: 'My Products', icon: Package },
+              { id: 'insights',  label: 'Insights', icon: TrendingUp },
+              { id: 'products',  label: 'Inventory', icon: Package },
               { id: 'orders',    label: 'Orders',    icon: ShoppingBag },
-              { id: 'profile',   label: 'Shop Settings', icon: User },
+              { id: 'profile',   label: 'Settings', icon: User },
             ].map(({ id, label, icon: Icon }) => (
               <button key={id} onClick={() => setActiveTab(id as Tab)}
                 className={`w-full flex items-center gap-4 px-6 py-4 rounded-2xl transition-all font-bold ${
@@ -175,6 +217,24 @@ export function VendorDashboard() {
               </button>
             ))}
           </nav>
+        </div>
+        
+        {/* Vacation Mode Toggle in Sidebar Footer */}
+        <div className="p-6 border-t border-gray-50">
+          <button 
+            onClick={handleToggleVacation}
+            className={`w-full p-4 rounded-2xl flex items-center justify-between transition-all font-bold text-sm ${
+              profileForm.is_accepting_orders ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              {profileForm.is_accepting_orders ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {profileForm.is_accepting_orders ? 'Open for Orders' : 'Vacation Mode'}
+            </div>
+            <div className={`w-10 h-6 rounded-full relative transition-colors ${profileForm.is_accepting_orders ? 'bg-emerald-500' : 'bg-red-500'}`}>
+              <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${profileForm.is_accepting_orders ? 'right-1' : 'left-1'}`} />
+            </div>
+          </button>
         </div>
       </aside>
 
@@ -189,13 +249,29 @@ export function VendorDashboard() {
           </div>
         )}
 
+        {activeTab === 'insights' && <InsightsPage />}
+
         {activeTab === 'dashboard' && stats && (
           <div>
-            <h1 className="text-4xl font-black text-gray-900 mb-10 tracking-tight">Business Overview</h1>
+            <div className="flex justify-between items-end mb-10">
+              <div>
+                <h1 className="text-4xl font-black text-gray-900 tracking-tight">Business Overview</h1>
+                <p className="text-gray-500 font-medium">Welcome back, {profile?.shop_name || 'Partner'}.</p>
+              </div>
+              <Badge className={`px-4 py-2 rounded-full border-none shadow-sm ${profileForm.is_accepting_orders ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                {profileForm.is_accepting_orders ? '● SHOP ONLINE' : '● SHOP PAUSED'}
+              </Badge>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                <StatCard label="Live Products" value={stats.totalProducts} icon={<Package className="text-teal-500" />} />
                <StatCard label="Pending Orders" value={stats.pendingOrders} icon={<ShoppingBag className="text-blue-500" />} />
-               <StatCard label="Today's Sales" value={`₹${stats.todayRevenue}`} icon={<ImageIcon className="text-purple-500" />} />
+               <StatCard label="Today's Sales" value={`Rs. ${stats.todayRevenue}`} icon={<ImageIcon className="text-purple-500" />} />
+            </div>
+            
+            {/* Quick Orders Table in Dashboard */}
+            <div className="mt-12">
+               <h2 className="text-2xl font-black text-gray-900 mb-6">Recent Orders</h2>
+               <OrdersTable orders={orders.slice(0, 5)} handleStatus={handleOrderStatus} />
             </div>
           </div>
         )}
@@ -204,7 +280,7 @@ export function VendorDashboard() {
         {activeTab === 'products' && (
           <div>
             <div className="flex items-center justify-between mb-10">
-              <h1 className="text-4xl font-black text-gray-900 tracking-tight">My Products</h1>
+              <h1 className="text-4xl font-black text-gray-900 tracking-tight">Product Inventory</h1>
               <Button onClick={() => { setEditingProduct(null); setProductForm(emptyProduct); setShowProductForm(true); }}
                 className="bg-teal-500 hover:bg-teal-600 text-white rounded-2xl h-14 px-8 font-black shadow-xl shadow-teal-100 flex items-center gap-2">
                 <Plus className="w-5 h-5" /> Add New Product
@@ -225,7 +301,7 @@ export function VendorDashboard() {
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Price (₹)</label>
+                        <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Price (Rs. )</label>
                         <Input type="number" value={productForm.price} onChange={(e) => setProductForm({...productForm, price: e.target.value})} className="h-14 rounded-2xl bg-gray-50 border-gray-100" />
                       </div>
                       <div className="space-y-1.5">
@@ -247,7 +323,7 @@ export function VendorDashboard() {
                        <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Product Image</label>
                        <div className="flex items-center gap-4">
                          <div className="w-14 h-14 bg-gray-100 rounded-2xl flex items-center justify-center overflow-hidden border-2 border-dashed border-gray-200">
-                           {productForm.product_image ? <img src={productForm.product_image} className="w-full h-full object-cover" /> : <Camera className="w-5 h-5 text-gray-300" />}
+                           {productForm.product_image ? <img src={getAssetUrl(productForm.product_image)} className="w-full h-full object-cover" /> : <Camera className="w-5 h-5 text-gray-300" />}
                          </div>
                          <label className="flex-1">
                            <div className="h-14 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-2xl flex items-center justify-center cursor-pointer transition-all text-sm font-bold text-gray-600">
@@ -277,25 +353,35 @@ export function VendorDashboard() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {products.map((p) => (
-                <div key={p.product_id} className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-lg transition-all group">
+                <div key={p.product_id} className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-lg transition-all group relative">
                   <div className="h-48 bg-gray-50 relative">
-                    {p.product_image ? <img src={p.product_image} className="w-full h-full object-cover" /> : <div className="flex items-center justify-center h-full text-teal-100"><ImageIcon className="w-12 h-12" /></div>}
+                    {p.product_image ? <img src={getAssetUrl(p.product_image)} className="w-full h-full object-cover" /> : <div className="flex items-center justify-center h-full text-teal-100"><ImageIcon className="w-12 h-12" /></div>}
                   </div>
                   <div className="p-6">
                     <div className="flex justify-between items-start mb-2">
                       <h3 className="text-xl font-black text-gray-900 line-clamp-1">{p.name}</h3>
-                      <p className="text-lg font-black text-teal-600 tracking-tighter">₹{p.price}</p>
+                      <p className="text-lg font-black text-teal-600 tracking-tighter">Rs. {p.price}</p>
                     </div>
                     <p className="text-sm text-gray-400 font-bold uppercase tracking-widest mb-6">{p.category}</p>
                     <div className="flex items-center justify-between pt-4 border-t border-gray-50">
                       <span className={`text-xs font-black uppercase tracking-widest ${p.stock > 10 ? 'text-green-500' : 'text-red-500'}`}>Stock: {p.stock}</span>
                       <div className="flex gap-2">
                         <Button size="sm" variant="ghost" onClick={() => { setEditingProduct(p); setProductForm(p); setShowProductForm(true); }} className="rounded-xl hover:bg-teal-50 text-teal-600"><Edit className="w-4 h-4" /></Button>
+                        <Button size="sm" variant="ghost" onClick={() => handleDeleteProduct(p.product_id)} className="rounded-xl hover:bg-red-50 text-red-500"><Trash2 className="w-4 h-4" /></Button>
                       </div>
                     </div>
                   </div>
                 </div>
               ))}
+              {products.length === 0 && !loading && (
+                <div className="col-span-full py-20 text-center">
+                  <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                     <Package className="w-10 h-10 text-gray-300" />
+                  </div>
+                  <h3 className="text-xl font-bold text-gray-900">No products yet</h3>
+                  <p className="text-gray-500">Start adding items to your shop catalog.</p>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -303,39 +389,8 @@ export function VendorDashboard() {
         {/* ── Orders Tab ── */}
         {activeTab === 'orders' && (
           <div>
-            <h1 className="text-4xl font-black text-gray-900 mb-10 tracking-tight">Active Orders</h1>
-            <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
-              <table className="w-full">
-                <thead className="bg-gray-50 border-b border-gray-100">
-                  <tr>
-                    <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-widest text-gray-400">Order ID</th>
-                    <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-widest text-gray-400">Customer</th>
-                    <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-widest text-gray-400">Items</th>
-                    <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-widest text-gray-400">Status</th>
-                    <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-widest text-gray-400">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {orders.map((o) => (
-                    <tr key={o.order_id} className="hover:bg-gray-50/50 transition-colors">
-                      <td className="px-6 py-4 font-black text-gray-900">#{o.order_id}</td>
-                      <td className="px-6 py-4 font-bold text-gray-700">{o.customer_name}</td>
-                      <td className="px-6 py-4 text-sm text-gray-500">{o.items_count} items</td>
-                      <td className="px-6 py-4">
-                        <Badge className={`border-none ${STATUS_COLORS[o.status]}`}>{o.status.toUpperCase()}</Badge>
-                      </td>
-                      <td className="px-6 py-4">
-                         <div className="flex gap-2">
-                           {o.status === 'pending' && <Button size="sm" onClick={() => handleOrderStatus(o.order_id, 'accepted')} className="bg-blue-500 hover:bg-blue-600 text-white rounded-xl">Accept</Button>}
-                           {o.status === 'accepted' && <Button size="sm" onClick={() => handleOrderStatus(o.order_id, 'preparing')} className="bg-purple-500 hover:bg-purple-600 text-white rounded-xl">Prepare</Button>}
-                           {o.status === 'preparing' && <Button size="sm" onClick={() => handleOrderStatus(o.order_id, 'delivered')} className="bg-green-500 hover:bg-green-600 text-white rounded-xl">Deliver</Button>}
-                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <h1 className="text-4xl font-black text-gray-900 mb-10 tracking-tight">Fulfillment Center</h1>
+            <OrdersTable orders={orders} handleStatus={handleOrderStatus} />
           </div>
         )}
 
@@ -347,7 +402,7 @@ export function VendorDashboard() {
                <div className="flex items-center gap-8">
                  <div className="relative group">
                     <div className="w-24 h-24 bg-gray-100 rounded-3xl overflow-hidden shadow-inner border-2 border-white shadow-xl">
-                      {profileForm.shop_image ? <img src={profileForm.shop_image} className="w-full h-full object-cover" /> : <Store className="w-10 h-10 text-gray-200 m-7" />}
+                      {profileForm.shop_image ? <img src={getAssetUrl(profileForm.shop_image)} className="w-full h-full object-cover" /> : <Store className="w-10 h-10 text-gray-200 m-7" />}
                     </div>
                     <label className="absolute inset-0 bg-black/40 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 rounded-3xl cursor-pointer transition-all">
                       <Camera className="w-6 h-6" />
@@ -364,7 +419,7 @@ export function VendorDashboard() {
                  </div>
                  <div>
                     <h2 className="text-2xl font-black text-gray-900">{profile.shop_name}</h2>
-                    <p className="text-gray-500 font-medium">{profile.shop_category} · Member since 2024</p>
+                    <p className="text-gray-500 font-medium">{profile.shop_category} · SocioMart Partner</p>
                  </div>
                </div>
 
@@ -373,12 +428,28 @@ export function VendorDashboard() {
                    <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Shop Display Name</label>
                    <Input value={profileForm.shop_name} onChange={(e) => setProfileForm({...profileForm, shop_name: e.target.value})} className="h-14 rounded-2xl bg-gray-50 border-gray-100" />
                  </div>
-                 <div className="space-y-1.5">
-                   <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Business Category</label>
-                   <select value={profileForm.shop_category} onChange={(e) => setProfileForm({...profileForm, shop_category: e.target.value})}
-                     className="w-full h-14 rounded-2xl bg-gray-50 border-gray-100 px-4">
-                     {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                   </select>
+                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                   <div className="space-y-1.5">
+                     <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Business Category</label>
+                     <select value={profileForm.shop_category} onChange={(e) => setProfileForm({...profileForm, shop_category: e.target.value})}
+                       className="w-full h-14 rounded-2xl bg-gray-50 border-gray-100 px-4">
+                       {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                     </select>
+                   </div>
+                   <div className="space-y-1.5">
+                     <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Delivery Fee (Rs. )</label>
+                     <Input type="number" value={profileForm.delivery_fee} onChange={(e) => setProfileForm({...profileForm, delivery_fee: Number(e.target.value)})} className="h-14 rounded-2xl bg-gray-50 border-gray-100" />
+                   </div>
+                 </div>
+                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                   <div className="space-y-1.5">
+                     <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Opening Time</label>
+                     <Input type="time" value={profileForm.opening_time} onChange={(e) => setProfileForm({...profileForm, opening_time: e.target.value})} className="h-14 rounded-2xl bg-gray-50 border-gray-100" />
+                   </div>
+                   <div className="space-y-1.5">
+                     <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Closing Time</label>
+                     <Input type="time" value={profileForm.closing_time} onChange={(e) => setProfileForm({...profileForm, closing_time: e.target.value})} className="h-14 rounded-2xl bg-gray-50 border-gray-100" />
+                   </div>
                  </div>
                  <div className="space-y-1.5">
                    <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Shop Description</label>
@@ -406,6 +477,71 @@ function StatCard({ label, value, icon }: { label: string; value: any; icon: Rea
         <div className="p-3 bg-gray-50 rounded-2xl">{icon}</div>
       </div>
       <p className="text-4xl font-black text-gray-900 tracking-tight">{value}</p>
+    </div>
+  );
+}
+
+function OrdersTable({ orders, handleStatus }: { orders: any[]; handleStatus: (id: number, s: string) => void }) {
+  return (
+    <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
+      <table className="w-full">
+        <thead className="bg-gray-50 border-b border-gray-100">
+          <tr>
+            <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-widest text-gray-400">Order</th>
+            <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-widest text-gray-400">Customer</th>
+            <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-widest text-gray-400">Items</th>
+            <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-widest text-gray-400">Status</th>
+            <th className="px-6 py-4 text-right text-xs font-black uppercase tracking-widest text-gray-400">Actions</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-50">
+          {orders.map((o) => (
+            <tr key={o.order_id} className="hover:bg-gray-50/50 transition-colors">
+              <td className="px-6 py-4">
+                 <div className="font-black text-gray-900">#{o.order_id}</div>
+                 <div className="text-[10px] text-gray-400 font-bold uppercase">{new Date(o.created_at).toLocaleDateString()}</div>
+              </td>
+              <td className="px-6 py-4">
+                 <div className="font-bold text-gray-700">{o.customer_name}</div>
+                 <div className="text-xs text-gray-400">{o.customer_email}</div>
+              </td>
+              <td className="px-6 py-4">
+                 <div className="flex flex-col gap-1">
+                   {o.items?.map((item: any, i: number) => (
+                     <div key={i} className="text-xs font-medium text-gray-600 bg-gray-100 px-2 py-0.5 rounded-lg inline-block w-fit">
+                        {item.quantity}x {item.product_name}
+                     </div>
+                   ))}
+                 </div>
+              </td>
+              <td className="px-6 py-4">
+                <Badge className={`border-none px-3 py-1 rounded-full text-[10px] font-black ${STATUS_COLORS[o.status]}`}>
+                  {o.status.toUpperCase().replace(/_/g, ' ')}
+                </Badge>
+              </td>
+              <td className="px-6 py-4">
+                 <div className="flex gap-2 justify-end">
+                   {o.status === 'pending' && (
+                     <>
+                       <Button size="sm" onClick={() => handleStatus(o.order_id, 'accepted')} className="bg-teal-500 hover:bg-teal-600 text-white rounded-xl text-xs font-bold px-4">Accept</Button>
+                       <Button size="sm" onClick={() => handleStatus(o.order_id, 'rejected')} variant="ghost" className="text-red-500 hover:bg-red-50 rounded-xl text-xs font-bold">Reject</Button>
+                     </>
+                   )}
+                   {o.status === 'accepted' && <Button size="sm" onClick={() => handleStatus(o.order_id, 'preparing')} className="bg-purple-500 hover:bg-purple-600 text-white rounded-xl text-xs font-bold px-4">Start Preparing</Button>}
+                   {o.status === 'preparing' && <Button size="sm" onClick={() => handleStatus(o.order_id, 'out_for_delivery')} className="bg-indigo-500 hover:bg-indigo-600 text-white rounded-xl text-xs font-bold px-4">Out for Delivery</Button>}
+                   {o.status === 'out_for_delivery' && <div className="text-[10px] font-black text-indigo-400 uppercase italic">Waiting for Resident...</div>}
+                   {['delivered', 'completed'].includes(o.status) && <Check className="w-5 h-5 text-green-500" />}
+                 </div>
+              </td>
+            </tr>
+          ))}
+          {orders.length === 0 && (
+            <tr>
+              <td colSpan={5} className="px-6 py-12 text-center text-gray-400 italic">No orders to display.</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -1,6 +1,21 @@
 // frontend/src/app/utils/apiClient.ts
 /// <reference types="vite/client" />
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+export const API_ORIGIN = API_BASE.replace('/api', '');
+
+/**
+ * Prepends the backend origin to an asset path (e.g., /uploads/...)
+ * if it's not already an absolute URL.
+ */
+export function getAssetUrl(path: string | null | undefined): string {
+  if (!path) return '';
+  if (path.startsWith('http') || path.startsWith('data:')) return path;
+  // Ensure the path starts with a slash
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${API_ORIGIN}${normalizedPath}`;
+}
+
+const BASE_URL = API_BASE;
 
 interface ApiOptions extends RequestInit {
   params?: Record<string, string>;

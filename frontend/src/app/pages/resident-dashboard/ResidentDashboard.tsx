@@ -7,7 +7,8 @@ import { Button } from '../../components/ui/button';
 import { Badge }  from '../../components/ui/badge';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useAuth } from '../../hooks/useAuth';
-import { apiClient } from '../../utils/apiClient';
+import { apiClient, getAssetUrl } from '../../utils/apiClient';
+import { isShopOpen } from '../../utils/shopUtils';
 
 const CATEGORY_MAP = [
   { name: 'All', icon: '🏪' },
@@ -26,7 +27,7 @@ const ShopCard = React.memo(({ shop }: { shop: any }) => (
     <div className="h-52 bg-gray-100 relative overflow-hidden">
       {shop.shop_image ? (
         <img 
-          src={shop.shop_image} 
+          src={getAssetUrl(shop.shop_image)} 
           alt={shop.shop_name} 
           className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 will-change-transform" 
           loading="lazy"
@@ -38,12 +39,21 @@ const ShopCard = React.memo(({ shop }: { shop: any }) => (
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-60" />
       <div className="absolute top-4 left-4 flex gap-2">
-        {shop.is_open !== undefined && (
-          <Badge className={`${shop.is_open ? 'bg-green-500' : 'bg-red-500'} text-white border-none shadow-lg px-3 py-1 flex items-center gap-1.5`}>
-            <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-            {shop.is_open ? 'Open' : 'Closed'}
-          </Badge>
-        )}
+        {(() => {
+          const status = isShopOpen(shop.opening_time, shop.closing_time, shop.is_accepting_orders);
+          const config = {
+            open:   { label: 'Open',   color: 'bg-green-500' },
+            closed: { label: 'Closed', color: 'bg-red-500' },
+            paused: { label: 'Paused', color: 'bg-amber-500' }
+          }[status];
+          
+          return (
+            <Badge className={`${config.color} text-white border-none shadow-lg px-3 py-1 flex items-center gap-1.5`}>
+              <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              {config.label}
+            </Badge>
+          );
+        })()}
       </div>
       <div className="absolute top-4 right-4">
         <Badge className="bg-white/95 text-teal-700 backdrop-blur-md border-none shadow-xl font-bold">

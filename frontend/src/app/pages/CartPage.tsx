@@ -10,13 +10,11 @@ import { apiClient } from '../utils/apiClient';
 
 export function CartPage() {
   const navigate = useNavigate();
-  const { items, vendor_id, shop_name, removeItem, updateQty, clearCart, totalPrice } = useCart();
-
+  const { items, vendor_id, shop_name, delivery_fee, removeItem, updateQty, clearCart, totalPrice } = useCart();
   const [loading,  setLoading]  = useState(false);
   const [error,    setError]    = useState('');
 
-  const deliveryFee = 20;
-  const total       = totalPrice + deliveryFee;
+  const total = totalPrice + delivery_fee;
 
   async function handlePlaceOrder() {
     if (items.length === 0) return;
@@ -98,7 +96,7 @@ export function CartPage() {
                   </div>
                   <div className="flex-grow text-center md:text-left">
                     <h3 className="text-xl font-black text-gray-900 mb-1 tracking-tight">{item.name}</h3>
-                    <p className="text-2xl font-black text-teal-500 tracking-tighter">₹{item.price}</p>
+                    <p className="text-2xl font-black text-teal-500 tracking-tighter">Rs. {item.price}</p>
                   </div>
                   
                   <div className="flex items-center bg-gray-50 p-1 rounded-2xl">
@@ -115,7 +113,7 @@ export function CartPage() {
 
                   <div className="text-right hidden md:block min-w-[100px]">
                     <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1">Subtotal</p>
-                    <p className="text-xl font-black text-gray-900 tracking-tighter">₹{item.price * item.quantity}</p>
+                    <p className="text-xl font-black text-gray-900 tracking-tighter">Rs. {item.price * item.quantity}</p>
                   </div>
 
                   <Button size="sm" variant="ghost" className="text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl p-3"
@@ -135,18 +133,18 @@ export function CartPage() {
                 <div className="space-y-4 mb-8 pb-8 border-b border-gray-100">
                   <div className="flex justify-between text-gray-500 font-bold text-sm uppercase tracking-widest">
                     <span>Items Subtotal</span>
-                    <span className="text-gray-900">₹{totalPrice}</span>
+                    <span className="text-gray-900">Rs. {totalPrice}</span>
                   </div>
                   <div className="flex justify-between text-gray-500 font-bold text-sm uppercase tracking-widest">
                     <span>Society Delivery</span>
-                    <span className="text-gray-900">₹{deliveryFee}</span>
+                    <span className="text-gray-900">Rs. {delivery_fee}</span>
                   </div>
                 </div>
 
                 <div className="flex justify-between items-end mb-10">
                    <div>
                       <p className="text-xs font-black uppercase tracking-widest text-gray-400 mb-1">Total Payable</p>
-                      <p className="text-4xl font-black text-teal-500 tracking-tighter">₹{total}</p>
+                      <p className="text-4xl font-black text-teal-500 tracking-tighter">Rs. {total}</p>
                    </div>
                    <Badge className="bg-teal-50 text-teal-700 border-none font-black text-[10px] py-1">INC. TAXES</Badge>
                 </div>

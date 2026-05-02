@@ -8,12 +8,14 @@ interface CartItem {
   quantity:     number;
   vendor_id:    number;
   shop_name:    string;
+  delivery_fee: number;
 }
 
 interface CartContextType {
   items:       CartItem[];
   vendor_id:   number | null;
   shop_name:   string;
+  delivery_fee:number;
   addItem:     (item: Omit<CartItem, 'quantity'>) => void;
   removeItem:  (product_id: number) => void;
   updateQty:   (product_id: number, quantity: number) => void;
@@ -28,21 +30,23 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items,     setItems]     = useState<CartItem[]>([]);
   const [vendor_id, setVendorId]  = useState<number | null>(null);
   const [shop_name, setShopName]  = useState('');
+  const [delivery_fee, setDeliveryFee] = useState(20);
 
   // Persist cart to localStorage
   useEffect(() => {
     const saved = localStorage.getItem('cart');
     if (saved) {
-      const { items, vendor_id, shop_name } = JSON.parse(saved);
+      const { items, vendor_id, shop_name, delivery_fee } = JSON.parse(saved);
       setItems(items || []);
       setVendorId(vendor_id || null);
       setShopName(shop_name || '');
+      setDeliveryFee(delivery_fee || 20);
     }
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('cart', JSON.stringify({ items, vendor_id, shop_name }));
-  }, [items, vendor_id, shop_name]);
+    localStorage.setItem('cart', JSON.stringify({ items, vendor_id, shop_name, delivery_fee }));
+  }, [items, vendor_id, shop_name, delivery_fee]);
 
   // Sync across tabs
   useEffect(() => {
@@ -69,6 +73,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     setVendorId(item.vendor_id);
     setShopName(item.shop_name);
+    setDeliveryFee(item.delivery_fee);
 
     setItems(prev => {
       const existing = prev.find(i => i.product_id === item.product_id);
@@ -99,6 +104,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setItems([]);
     setVendorId(null);
     setShopName('');
+    setDeliveryFee(20);
     localStorage.removeItem('cart');
   }
 
@@ -107,7 +113,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <CartContext.Provider value={{
-      items, vendor_id, shop_name,
+      items, vendor_id, shop_name, delivery_fee,
       addItem, removeItem, updateQty, clearCart,
       totalItems, totalPrice,
     }}>

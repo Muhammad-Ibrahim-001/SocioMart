@@ -107,6 +107,7 @@ export function ShopPage() {
           products={products}
           shopId={shopId!}
           shopName={shop.shop_name}
+          deliveryFee={shop.delivery_fee}
           pagination={pagination}
           currentPage={page}
           onPageChange={(p) => updateParams({ page: p })}
@@ -157,7 +158,7 @@ export function ShopPage() {
               </div>
               <div className="flex flex-col">
                 <p className="text-[10px] font-black uppercase tracking-widest text-white/40">Total Amount</p>
-                <p className="text-xl font-heading font-black italic tracking-tight">₹{totalPrice}</p>
+                <p className="text-xl font-heading font-black italic tracking-tight">Rs. {totalPrice}</p>
               </div>
             </div>
             <Link to="/cart">

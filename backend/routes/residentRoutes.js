@@ -12,6 +12,8 @@ import {
   getProfile,
   updateProfile,
   postShopReview,
+  cancelOrder,
+  confirmOrder,
 } from '../controllers/residentController.js';
 import { uploadProfile } from '../utils/upload.js';
 
@@ -28,6 +30,8 @@ router.get('/shops/:vendorId/reviews', getShopReviews);
 router.post('/shops/:vendorId/reviews', postShopReview);
 router.post('/orders',        placeOrder);
 router.get('/orders',         getMyOrders);
+router.post('/orders/:id/cancel', cancelOrder);
+router.post('/orders/:id/confirm', confirmOrder);
 router.get('/orders/:id',     getOrderDetails);
 router.get('/profile',        getProfile);
 router.put('/profile',        updateProfile);

@@ -1,5 +1,6 @@
-// controllers/vendorController.js
 import { getPool, sql } from '../db/db.js';
+import fs from 'fs';
+import path from 'path';
 
 
 // ── Helper: get vendor_id from logged-in user ─────────────────
@@ -25,7 +26,7 @@ export async function getStats(req, res) {
       .input('vendor_id', sql.Int, vendor_id)
       .query(`
         SELECT
-          (SELECT COUNT(*)  FROM Products WHERE vendor_id = @vendor_id)                          AS totalProducts,
+          (SELECT COUNT(*)  FROM Products WHERE vendor_id = @vendor_id AND (is_deleted = 0 OR is_deleted IS NULL)) AS totalProducts,
           (SELECT COUNT(*)  FROM Orders   WHERE vendor_id = @vendor_id AND status = 'pending')   AS pendingOrders,
           (SELECT COUNT(*)  FROM Orders   WHERE vendor_id = @vendor_id)                          AS totalOrders,
           (SELECT ISNULL(SUM(total_price), 0) FROM Orders
@@ -54,7 +55,8 @@ export async function getProfile(req, res) {
       .query(`
         SELECT
           vp.vendor_id, vp.shop_name, sc.category_name as shop_category,
-          vp.description, vp.approval_status, vp.shop_image,
+          vp.description, vp.approval_status, vp.shop_image, vp.is_accepting_orders,
+          vp.commission_rate, vp.delivery_fee,
           u.full_name, u.email
         FROM VendorProfiles vp
         JOIN Users u ON u.user_id = vp.user_id
@@ -79,7 +81,8 @@ export async function getProfile(req, res) {
 //  PUT /api/vendor/profile
 // ─────────────────────────────────────────────────────────────
 export async function updateProfile(req, res) {
-  const { shop_name, shop_category, description, shop_image } = req.body;
+  const { shop_name, shop_category, description, delivery_fee, opening_time, closing_time } = req.body;
+  const shop_image = req.file ? `/uploads/shops/${req.file.filename}` : req.body.shop_image;
 
   if (!shop_name || !shop_category) {
     return res.status(400).json({ success: false, message: 'Shop name and category are required.' });
@@ -101,17 +104,38 @@ export async function updateProfile(req, res) {
        category_id = otherResult.recordset[0].category_id;
     }
 
+    // Fetch old image if updating
+    let oldImage = null;
+    if (shop_image && shop_image !== req.body.shop_image) {
+      const current = await pool.request()
+        .input('uid', sql.Int, req.user.user_id)
+        .query('SELECT shop_image FROM VendorProfiles WHERE user_id = @uid');
+      oldImage = current.recordset[0]?.shop_image;
+    }
+
     await pool.request()
       .input('user_id',       sql.Int,          req.user.user_id)
       .input('shop_name',     sql.NVarChar(100), shop_name)
       .input('category_id',   sql.Int,           category_id)
       .input('description',   sql.NVarChar(500), description || '')
       .input('shop_image',    sql.NVarChar(sql.MAX), shop_image || null)
+      .input('delivery_fee',  sql.Decimal(10, 2), delivery_fee || 20.00)
+      .input('open_time',     sql.Time,          opening_time || '09:00:00')
+      .input('close_time',    sql.Time,          closing_time || '21:00:00')
       .query(`
         UPDATE VendorProfiles
-        SET shop_name = @shop_name, category_id = @category_id, description = @description, shop_image = @shop_image
+        SET shop_name = @shop_name, category_id = @category_id, description = @description, 
+            shop_image = @shop_image, delivery_fee = @delivery_fee, 
+            opening_time = @open_time, closing_time = @close_time,
+            updated_at = GETDATE()
         WHERE user_id = @user_id
       `);
+
+    // Clean up old image file
+    if (oldImage && oldImage.startsWith('/uploads/')) {
+      const oldPath = path.join(process.cwd(), oldImage);
+      if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+    }
 
     return res.json({ success: true, message: 'Profile updated successfully.' });
 
@@ -137,7 +161,7 @@ export async function getProducts(req, res) {
       .query(`
         SELECT product_id, name, category, price, stock, in_stock, description, product_image, created_at
         FROM Products
-        WHERE vendor_id = @vendor_id
+        WHERE vendor_id = @vendor_id AND (is_deleted = 0 OR is_deleted IS NULL)
         ORDER BY created_at DESC
       `);
 
@@ -154,7 +178,8 @@ export async function getProducts(req, res) {
 //  POST /api/vendor/products
 // ─────────────────────────────────────────────────────────────
 export async function addProduct(req, res) {
-  const { name, category, price, stock, description, product_image } = req.body;
+  const { name, category, price, stock, description } = req.body;
+  const product_image = req.file ? `/uploads/products/${req.file.filename}` : req.body.product_image;
 
   if (!name || !category || price == null) {
     return res.status(400).json({ success: false, message: 'Name, category, and price are required.' });
@@ -199,13 +224,23 @@ export async function addProduct(req, res) {
 // ─────────────────────────────────────────────────────────────
 export async function updateProduct(req, res) {
   const product_id = parseInt(req.params.id);
-  const { name, category, price, stock, description, product_image } = req.body;
+  const { name, category, price, stock, description } = req.body;
+  const product_image = req.file ? `/uploads/products/${req.file.filename}` : req.body.product_image;
 
   if (isNaN(product_id)) return res.status(400).json({ success: false, message: 'Invalid product ID.' });
 
   try {
     const pool      = await getPool();
     const vendor_id = await getVendorId(pool, req.user.user_id);
+
+    // Fetch old image if updating
+    let oldImage = null;
+    if (product_image && product_image !== req.body.product_image) {
+      const current = await pool.request()
+        .input('pid', sql.Int, product_id)
+        .query('SELECT product_image FROM Products WHERE product_id = @pid');
+      oldImage = current.recordset[0]?.product_image;
+    }
 
     await pool.request()
       .input('product_id',  sql.Int,           product_id)
@@ -224,6 +259,12 @@ export async function updateProduct(req, res) {
             description = @description, product_image = @product_image, updated_at = GETDATE()
         WHERE product_id = @product_id AND vendor_id = @vendor_id
       `);
+
+    // Clean up old image file
+    if (oldImage && oldImage.startsWith('/uploads/')) {
+      const oldPath = path.join(process.cwd(), oldImage);
+      if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+    }
 
     return res.json({ success: true, message: 'Product updated successfully.' });
 
@@ -249,9 +290,9 @@ export async function deleteProduct(req, res) {
     await pool.request()
       .input('product_id', sql.Int, product_id)
       .input('vendor_id',  sql.Int, vendor_id)
-      .query('DELETE FROM Products WHERE product_id = @product_id AND vendor_id = @vendor_id');
+      .query('UPDATE Products SET is_deleted = 1, updated_at = GETDATE() WHERE product_id = @product_id AND vendor_id = @vendor_id');
 
-    return res.json({ success: true, message: 'Product deleted.' });
+    return res.json({ success: true, message: 'Product removed from shop (Soft Delete).' });
 
   } catch (err) {
     console.error('[vendor deleteProduct]', err);
@@ -325,29 +366,185 @@ export async function updateOrderStatus(req, res) {
   const order_id = parseInt(req.params.id);
   const { status } = req.body;
 
-  const validStatuses = ['accepted', 'preparing', 'delivered', 'rejected'];
+  const validStatuses = ['accepted', 'preparing', 'out_for_delivery', 'delivered', 'rejected'];
   if (!validStatuses.includes(status)) {
     return res.status(400).json({ success: false, message: `Status must be one of: ${validStatuses.join(', ')}` });
   }
 
-  try {
-    const pool      = await getPool();
-    const vendor_id = await getVendorId(pool, req.user.user_id);
+  const pool      = await getPool();
+  const vendor_id = await getVendorId(pool, req.user.user_id);
+  const transaction = new sql.Transaction(pool);
 
-    await pool.request()
+  try {
+    await transaction.begin();
+    const request = new sql.Request(transaction);
+
+    // 0. State Transition Guard
+    const transitionMap = {
+      'accepted':          ['pending'],
+      'preparing':         ['accepted'],
+      'out_for_delivery':  ['preparing', 'accepted'],
+      'delivered':         ['out_for_delivery'],
+      'rejected':          ['pending']
+    };
+
+    const allowedPrevious = transitionMap[status] || [];
+
+    // 1. Update Order Status with Guard
+    const updateResult = await request
       .input('order_id',  sql.Int,          order_id)
       .input('vendor_id', sql.Int,          vendor_id)
       .input('status',    sql.NVarChar(20), status)
       .query(`
         UPDATE Orders
         SET status = @status, updated_at = GETDATE()
-        WHERE order_id = @order_id AND vendor_id = @vendor_id
+        WHERE order_id = @order_id 
+          AND vendor_id = @vendor_id
+          AND status IN (${allowedPrevious.map(s => `'${s}'`).join(',')})
       `);
 
+    if (updateResult.rowsAffected[0] === 0) {
+      throw new Error('ORDER_NOT_FOUND');
+    }
+
+    // 2. If REJECTED, restore stock
+    if (status === 'rejected') {
+      const itemsResult = await request.query(`SELECT product_id, quantity FROM OrderItems WHERE order_id = ${order_id}`);
+      
+      for (const item of itemsResult.recordset) {
+        await request
+          .input(`pid_${item.product_id}`, sql.Int, item.product_id)
+          .input(`qty_${item.product_id}`, sql.Int, item.quantity)
+          .query(`
+            UPDATE Products
+            SET stock = stock + @qty_${item.product_id},
+                in_stock = 1,
+                updated_at = GETDATE()
+            WHERE product_id = @pid_${item.product_id}
+          `);
+      }
+    }
+
+    await transaction.commit();
     return res.json({ success: true, message: `Order marked as ${status}.` });
 
   } catch (err) {
+    if (transaction._isOccupied) await transaction.rollback();
     console.error('[vendor updateOrderStatus]', err);
+    
+    if (err.message === 'ORDER_NOT_FOUND') {
+       return res.status(404).json({ success: false, message: 'Order not found or not assigned to you.' });
+    }
+
+    return res.status(500).json({ success: false, message: 'Server error while updating status.' });
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  GET /api/vendor/insights
+// ─────────────────────────────────────────────────────────────
+export async function getInsights(req, res) {
+  try {
+    const pool = await getPool();
+    const vendor_id = await getVendorId(pool, req.user.user_id);
+
+    const result = await pool.request()
+      .input('vendor_id', sql.Int, vendor_id)
+      .query(`
+        -- 0. Get Commission Rate
+        SELECT commission_rate FROM VendorProfiles WHERE vendor_id = @vendor_id;
+
+        -- 1. General Stats
+        SELECT 
+          ISNULL(SUM(total_price), 0) AS grossRevenue,
+          ISNULL(AVG(total_price), 0) AS avgOrderValue,
+          COUNT(*) AS totalOrders
+        FROM Orders 
+        WHERE vendor_id = @vendor_id AND status = 'completed';
+
+        -- 2. Top Selling Products
+        SELECT TOP 5 p.name, SUM(oi.quantity) as totalQty, SUM(oi.quantity * oi.unit_price) as revenue
+        FROM OrderItems oi
+        JOIN Products p ON p.product_id = oi.product_id
+        JOIN Orders o ON o.order_id = oi.order_id
+        WHERE o.vendor_id = @vendor_id AND o.status = 'completed'
+        GROUP BY p.name
+        ORDER BY revenue DESC;
+
+        -- 3. Low Stock Alerts
+        SELECT name, stock FROM Products 
+        WHERE vendor_id = @vendor_id AND stock < 5 AND is_deleted = 0;
+      `);
+
+    const commissionRate = result.recordsets[0][0]?.commission_rate || 5.0;
+    const stats = result.recordsets[1][0];
+    const topProducts = result.recordsets[2];
+    const lowStock = result.recordsets[3];
+
+    return res.json({
+      success: true,
+      insights: {
+        grossRevenue: stats.grossRevenue,
+        avgOrderValue: stats.avgOrderValue,
+        totalOrders: stats.totalOrders,
+        commissionRate: commissionRate,
+        netRevenue: stats.grossRevenue * (1 - (commissionRate / 100)),
+        topProducts,
+        lowStock
+      }
+    });
+
+  } catch (err) {
+    console.error('[getInsights]', err);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  POST /api/vendor/vacation-mode
+// ─────────────────────────────────────────────────────────────
+export async function toggleVacationMode(req, res) {
+  const { is_accepting_orders } = req.body;
+  try {
+    const pool = await getPool();
+    await pool.request()
+      .input('uid', sql.Int, req.user.user_id)
+      .input('status', sql.Bit, is_accepting_orders ? 1 : 0)
+      .query('UPDATE VendorProfiles SET is_accepting_orders = @status WHERE user_id = @uid');
+
+    return res.json({ success: true, message: `Vacation mode ${is_accepting_orders ? 'OFF' : 'ON'}.` });
+  } catch (err) {
+    console.error('[toggleVacationMode]', err);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  POST /api/vendor/reviews/:id/reply
+// ─────────────────────────────────────────────────────────────
+export async function postReviewReply(req, res) {
+  const review_id = parseInt(req.params.id);
+  const { reply_text } = req.body;
+
+  try {
+    const pool = await getPool();
+    const vendor_id = await getVendorId(pool, req.user.user_id);
+
+    const result = await pool.request()
+      .input('rid', sql.Int, review_id)
+      .input('vid', sql.Int, vendor_id)
+      .input('reply', sql.NVarChar, reply_text)
+      .query(`
+        UPDATE ShopReviews 
+        SET vendor_reply = @reply, updated_at = GETDATE()
+        WHERE review_id = @rid AND vendor_id = @vid
+      `);
+
+    if (result.rowsAffected[0] === 0) return res.status(404).json({ success: false, message: 'Review not found.' });
+
+    return res.json({ success: true, message: 'Reply posted.' });
+  } catch (err) {
+    console.error('[postReviewReply]', err);
     return res.status(500).json({ success: false, message: 'Server error.' });
   }
 }

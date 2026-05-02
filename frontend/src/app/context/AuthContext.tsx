@@ -8,6 +8,7 @@ interface User {
   role_name?: string;
   role?: string;
   flat_number?: string;
+  phone_number?: string;
   profile_picture?: string;
 }
 

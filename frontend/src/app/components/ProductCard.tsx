@@ -1,6 +1,7 @@
 // app/components/ProductCard.tsx
 import { useState } from 'react';
 import { ShoppingCart, Check, Image as ImageIcon } from 'lucide-react';
+import { getAssetUrl } from '../utils/apiClient';
 import { Badge } from './ui/badge';
 import { useCart } from '../context/CartContext';
 
@@ -8,9 +9,10 @@ interface ProductCardProps {
   product: any;
   shopId: string;
   shopName: string;
+  deliveryFee: number;
 }
 
-export function ProductCard({ product, shopId, shopName }: ProductCardProps) {
+export function ProductCard({ product, shopId, shopName, deliveryFee }: ProductCardProps) {
   const { addItem } = useCart();
   const [localQty, setLocalQty] = useState(1);
   const [isAdded,  setIsAdded]  = useState(false);
@@ -19,13 +21,25 @@ export function ProductCard({ product, shopId, shopName }: ProductCardProps) {
   const handleDecrement = () => setLocalQty(prev => Math.max(1, prev - 1));
 
   const handleAddAction = () => {
-    for (let i = 0; i < localQty; i++) {
+    addItem({
+      product_id:   product.product_id,
+      name:         product.name,
+      price:        product.price,
+      vendor_id:    parseInt(shopId),
+      shop_name:    shopName,
+      delivery_fee: deliveryFee,
+    });
+    // If they added more than 1, we should probably handle it in CartContext.
+    // But the current addItem only adds 1 at a time. I'll fix CartContext too if needed.
+    // Actually, let's fix addItem to accept quantity or just call it multiple times.
+    for (let i = 1; i < localQty; i++) {
       addItem({
-        product_id: product.product_id,
-        name:       product.name,
-        price:      product.price,
-        vendor_id:  parseInt(shopId),
-        shop_name:  shopName,
+        product_id:   product.product_id,
+        name:         product.name,
+        price:        product.price,
+        vendor_id:    parseInt(shopId),
+        shop_name:    shopName,
+        delivery_fee: deliveryFee,
       });
     }
 
@@ -41,7 +55,7 @@ export function ProductCard({ product, shopId, shopName }: ProductCardProps) {
       {/* Image Container */}
       <div className="aspect-square bg-slate-50 relative overflow-hidden">
         {product.product_image ? (
-          <img src={product.product_image} alt={product.name} className="absolute inset-0 w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110" />
+          <img src={getAssetUrl(product.product_image)} alt={product.name} className="absolute inset-0 w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110" />
         ) : (
           <div className="absolute inset-0 bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center">
             <ImageIcon className="w-16 h-16 text-slate-200 group-hover:scale-110 transition-transform duration-1000" />
@@ -75,7 +89,7 @@ export function ProductCard({ product, shopId, shopName }: ProductCardProps) {
           <div className="flex items-center justify-between">
             <div className="flex flex-col">
               <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Price</span>
-              <span className="text-2xl font-heading font-black text-slate-900 tracking-tighter italic">₹{product.price}</span>
+              <span className="text-2xl font-heading font-black text-slate-900 tracking-tighter italic">Rs. {product.price}</span>
             </div>
             
             <div className={`text-[10px] font-black uppercase tracking-[0.2em] ${product.in_stock ? 'text-teal-500' : 'text-slate-300'}`}>

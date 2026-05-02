@@ -109,9 +109,11 @@ export async function login(req, res) {
       .query(`
         SELECT u.user_id, u.full_name, u.email,
                u.password_hash, u.is_active, u.is_blocked,
-               r.role_name
+               r.role_name,
+               res.flat_number, res.phone_number
         FROM   Users u
         JOIN   Roles r ON r.role_id = u.role_id
+        LEFT JOIN Residents res ON res.user_id = u.user_id
         WHERE  u.email = @email
       `);
 
@@ -154,7 +156,9 @@ export async function login(req, res) {
         id: user.user_id,
         full_name: user.full_name,
         email: user.email,
-        role: user.role_name
+        role: user.role_name,
+        flat_number: user.flat_number,
+        phone_number: user.phone_number
       }
     });
 
@@ -190,18 +194,23 @@ export async function vendorSignup(req, res) {
     await transaction.begin();
     const request = new sql.Request(transaction);
 
+    const verify_token  = crypto.randomBytes(32).toString('hex');
+    const token_expiry  = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
     const userInsert = await request
       .input('full_name',           sql.NVarChar(100), full_name)
       .input('email',               sql.NVarChar(150), email)
       .input('password_hash',       sql.NVarChar(255), password_hash)
       .input('role_id',             sql.Int,           2)
-      .input('is_active',           sql.Bit,           1)
+      .input('is_active',           sql.Bit,           0) // Inactive until verified
+      .input('verify_token',        sql.NVarChar(255), verify_token)
+      .input('token_expiry',        sql.DateTime2,     token_expiry)
       .query(`
         INSERT INTO Users
-          (full_name, email, password_hash, role_id, is_active)
+          (full_name, email, password_hash, role_id, is_active, verify_token, verify_token_expiry)
         OUTPUT INSERTED.user_id
         VALUES
-          (@full_name, @email, @password_hash, @role_id, @is_active)
+          (@full_name, @email, @password_hash, @role_id, @is_active, @verify_token, @token_expiry)
       `);
 
     const user_id = userInsert.recordset[0].user_id;
@@ -229,9 +238,12 @@ export async function vendorSignup(req, res) {
 
     await transaction.commit();
 
+    // Send email (background)
+    sendVerificationEmail(email, full_name, verify_token);
+
     return res.status(201).json({
       success: true,
-      message: 'Application submitted! An admin will review your application soon.',
+      message: 'Application submitted! Please verify your email first. An admin will review your application after verification.',
     });
 
   } catch (err) {
@@ -333,7 +345,9 @@ export async function googleCallback(req, res) {
       id: user.user_id,
       full_name: user.full_name,
       email: user.email,
-      role: user.role_name
+      role: user.role_name,
+      phone_number: user.phone_number,
+      flat_number: user.flat_number
     }));
 
     return res.redirect(`${process.env.CLIENT_URL}/login?token=${token}&user=${userData}`);

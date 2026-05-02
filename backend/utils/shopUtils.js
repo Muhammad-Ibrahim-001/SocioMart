@@ -8,26 +8,33 @@
  * @returns {boolean}
  */
 export function isShopOpen(openingTime, closingTime, currentTime = new Date()) {
-  if (!openingTime || !closingTime) return true; // Default to open if not specified
+  if (!openingTime || !closingTime) return true;
 
-  const now = currentTime.getHours() * 3600 + currentTime.getMinutes() * 60 + currentTime.getSeconds();
+  const nowSeconds = currentTime.getHours() * 3600 + currentTime.getMinutes() * 60 + currentTime.getSeconds();
   
-  // SQL Server TIME can be a string or a Date object depending on driver config
-  // We normalize to HH:mm:ss string for splitting
-  let oStr = typeof openingTime === 'string' ? openingTime : openingTime.toISOString().split('T')[1];
-  let cStr = typeof closingTime === 'string' ? closingTime : closingTime.toISOString().split('T')[1];
+  const parseToSeconds = (time) => {
+    if (time instanceof Date) {
+      return time.getHours() * 3600 + time.getMinutes() * 60 + time.getSeconds();
+    }
+    if (typeof time === 'string') {
+      // Handles HH:mm:ss or HH:mm
+      const parts = time.split(':').map(Number);
+      const h = parts[0] || 0;
+      const m = parts[1] || 0;
+      const s = parts[2] || 0;
+      return h * 3600 + m * 60 + s;
+    }
+    return 0;
+  };
 
-  const [oH, oM, oS] = oStr.split(':').map(Number);
-  const [cH, cM, cS] = cStr.split(':').map(Number);
-  
-  const openSeconds = oH * 3600 + oM * 60 + (oS || 0);
-  const closeSeconds = cH * 3600 + cM * 60 + (cS || 0);
+  const openSeconds = parseToSeconds(openingTime);
+  const closeSeconds = parseToSeconds(closingTime);
 
   if (closeSeconds > openSeconds) {
     // Normal case (e.g., 09:00 to 22:00)
-    return now >= openSeconds && now <= closeSeconds;
+    return nowSeconds >= openSeconds && nowSeconds < closeSeconds;
   } else {
     // Overnight case (e.g., 22:00 to 04:00)
-    return now >= openSeconds || now <= closeSeconds;
+    return nowSeconds >= openSeconds || nowSeconds < closeSeconds;
   }
 }

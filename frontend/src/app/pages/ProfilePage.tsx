@@ -13,7 +13,7 @@ export function ProfilePage() {
   
   const [editForm, setEditForm] = useState({
     full_name: '',
-    flat_number: '',
+    phone_number: '',
     profile_picture: ''
   });
   
@@ -28,7 +28,7 @@ export function ProfilePage() {
     if (user) {
       setEditForm({
         full_name: user.full_name || '',
-        flat_number: user.flat_number || '',
+        phone_number: user.phone_number || '',
         profile_picture: user.profile_picture || ''
       });
     }
@@ -50,7 +50,7 @@ export function ProfilePage() {
     if (user) {
       setEditForm({
         full_name: user.full_name,
-        flat_number: user.flat_number || '',
+        phone_number: user.phone_number || '',
         profile_picture: user.profile_picture || ''
       });
     }
@@ -76,8 +76,8 @@ export function ProfilePage() {
   };
 
   const handleSave = async () => {
-    if (!editForm.full_name.trim() || !editForm.flat_number.trim()) {
-      showStatus('error', 'Full Name and Flat Number are required');
+    if (!editForm.full_name.trim() || !editForm.phone_number.trim()) {
+      showStatus('error', 'Full Name and Phone Number are required');
       return;
     }
 
@@ -87,7 +87,7 @@ export function ProfilePage() {
       // Use FormData for production-grade binary upload
       const formData = new FormData();
       formData.append('full_name', editForm.full_name);
-      formData.append('flat_number', editForm.flat_number);
+      formData.append('phone_number', editForm.phone_number);
       if (selectedFile) {
         formData.append('profile_picture', selectedFile);
       }
@@ -101,7 +101,7 @@ export function ProfilePage() {
         // Update global state - triggers reactivity across app
         updateUser({
           full_name: editForm.full_name,
-          flat_number: editForm.flat_number,
+          phone_number: editForm.phone_number,
           profile_picture: response.profile_picture || editForm.profile_picture
         });
         
@@ -218,19 +218,26 @@ export function ProfilePage() {
               </div>
 
               <div className="space-y-3">
-                <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Flat/House Number</label>
+                <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Phone Number</label>
                 {isEditing ? (
                   <Input
-                    value={editForm.flat_number}
-                    onChange={(e) => setEditForm({ ...editForm, flat_number: e.target.value })}
-                    placeholder="e.g. Block A, Flat 402"
+                    value={editForm.phone_number}
+                    onChange={(e) => setEditForm({ ...editForm, phone_number: e.target.value })}
+                    placeholder="Enter your phone number"
                     className="h-14 rounded-2xl bg-gray-50 border-gray-100 focus:bg-white focus:ring-teal-500/20 transition-all font-medium"
                   />
                 ) : (
                   <div className="h-14 flex items-center px-5 bg-gray-50/50 rounded-2xl border border-transparent text-gray-900 font-bold">
-                    {user.flat_number || 'Not set'}
+                    {user.phone_number || 'Not set'}
                   </div>
                 )}
+              </div>
+
+              <div className="space-y-3">
+                <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Flat/House Number (Locked)</label>
+                <div className="h-14 flex items-center px-5 bg-gray-100/50 rounded-2xl border border-transparent text-gray-400 font-medium italic cursor-not-allowed">
+                  {user.flat_number || 'Not set'}
+                </div>
               </div>
             </div>
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { ArrowLeft, Star, Truck, Clock, MessageSquare } from 'lucide-react';
 import { Badge } from '../../../components/ui/badge';
 import { ShopReviewsModal } from './ShopReviewsModal';
+import { getAssetUrl } from '../../../utils/apiClient';
 
 interface ShopHeroProps {
   shop: any;
@@ -24,7 +25,7 @@ export function ShopHero({ shop }: ShopHeroProps) {
         {/* Background Layer */}
         <div className="absolute inset-0 z-0">
           {shop.shop_image ? (
-            <img src={shop.shop_image} alt={shop.shop_name} className="w-full h-full object-cover animate-in fade-in duration-1000" />
+            <img src={getAssetUrl(shop.shop_image)} alt={shop.shop_name} className="w-full h-full object-cover animate-in fade-in duration-1000" />
           ) : (
             <div 
               className="w-full h-full animate-pulse duration-[5000ms]" 

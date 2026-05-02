@@ -2,19 +2,26 @@ import multer from 'multer';
 import path   from 'path';
 import fs     from 'fs';
 
-// Ensure uploads directory exists
-const uploadDir = 'uploads/profiles';
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
+// Helper to create directories
+const ensureDir = (dir) => {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+};
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, uploadDir);
+    let dir = 'uploads/general';
+    if (file.fieldname === 'profile_image') dir = 'uploads/profiles';
+    if (file.fieldname === 'shop_image')    dir = 'uploads/shops';
+    if (file.fieldname === 'product_image') dir = 'uploads/products';
+    
+    ensureDir(dir);
+    cb(null, dir);
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, 'profile-' + uniqueSuffix + path.extname(file.originalname));
+    cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
   }
 });
 
@@ -26,8 +33,12 @@ const fileFilter = (req, file, cb) => {
   }
 };
 
-export const uploadProfile = multer({
+const upload = multer({
   storage: storage,
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
   fileFilter: fileFilter
 });
+
+export const uploadProfile = upload.single('profile_image');
+export const uploadShop    = upload.single('shop_image');
+export const uploadProduct = upload.single('product_image');
