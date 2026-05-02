@@ -36,7 +36,7 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', iteration: 2 }));
 
 const server = app.listen(PORT, () => {
-  console.log(`SocioServe Iteration-2 running on http://localhost:${PORT}`);
+  console.log(`SocioServe Server running on http://localhost:${PORT}`);
 });
 
 server.on('error', (err) => {
