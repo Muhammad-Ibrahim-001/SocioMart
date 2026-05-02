@@ -1,7 +1,9 @@
 // controllers/authController.js
 import bcrypt                    from 'bcrypt';
 import jwt                       from 'jsonwebtoken';
+import crypto                    from 'crypto';
 import { getPool, sql }          from '../db/db.js';
+import { sendVerificationEmail } from '../utils/emailService.js';
 
 const BCRYPT_ROUNDS  = 14;
 const JWT_SECRET     = process.env.JWT_SECRET;
@@ -18,10 +20,10 @@ function issueToken(user_id, email, role) {
 // ─────────────────────────────────────────────────────────────
 export async function signup(req, res) {
   const { full_name, email, flat_number, password } = req.validatedBody;
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
 
   try {
-    const pool = await getPool();
-
     const dup = await pool.request()
       .input('email', sql.NVarChar(150), email)
       .query('SELECT user_id FROM Users WHERE email = @email');
@@ -34,34 +36,47 @@ export async function signup(req, res) {
     }
 
     const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    const verify_token  = crypto.randomBytes(32).toString('hex');
+    const token_expiry  = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
-    const userInsert = await pool.request()
+    await transaction.begin();
+    
+    const request = new sql.Request(transaction);
+    const userInsert = await request
       .input('full_name',           sql.NVarChar(100), full_name)
       .input('email',               sql.NVarChar(150), email)
       .input('password_hash',       sql.NVarChar(255), password_hash)
       .input('role_id',             sql.Int,           1)
-      .input('is_active',           sql.Bit,           1)
+      .input('is_active',           sql.Bit,           0) // Inactive until verified
+      .input('verify_token',        sql.NVarChar(255), verify_token)
+      .input('token_expiry',        sql.DateTime2,     token_expiry)
       .query(`
         INSERT INTO Users
-          (full_name, email, password_hash, role_id, is_active)
+          (full_name, email, password_hash, role_id, is_active, verify_token, verify_token_expiry)
         OUTPUT INSERTED.user_id
         VALUES
-          (@full_name, @email, @password_hash, @role_id, @is_active)
+          (@full_name, @email, @password_hash, @role_id, @is_active, @verify_token, @token_expiry)
       `);
 
     const user_id = userInsert.recordset[0].user_id;
 
-    await pool.request()
+    await request
       .input('user_id',     sql.Int,          user_id)
       .input('flat_number', sql.NVarChar(50), flat_number)
       .query('INSERT INTO Residents (user_id, flat_number) VALUES (@user_id, @flat_number)');
 
+    await transaction.commit();
+
+    // Send email (background)
+    sendVerificationEmail(email, full_name, verify_token);
+
     return res.status(201).json({
       success: true,
-      message: 'Account created successfully! You can now log in.',
+      message: 'Account created! Please check your email to verify your account.',
     });
 
   } catch (err) {
+    if (transaction._isOccupied) await transaction.rollback();
     console.error('[signup] Error:', err);
     return res.status(500).json({ success: false, message: 'Server error. Please try again later.' });
   }
@@ -97,6 +112,10 @@ export async function login(req, res) {
       return res.status(403).json({ success: false, message: 'Your account has been blocked. Contact admin.' });
     }
 
+    if (!user.is_active) {
+      return res.status(403).json({ success: false, message: 'Please verify your email address before logging in.' });
+    }
+
     const match = await bcrypt.compare(password, user.password_hash);
     if (!match) {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
@@ -129,10 +148,10 @@ export async function login(req, res) {
 // ─────────────────────────────────────────────────────────────
 export async function vendorSignup(req, res) {
   const { full_name, email, password, shop_name, shop_category, description } = req.validatedBody;
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
 
   try {
-    const pool = await getPool();
-
     const dup = await pool.request()
       .input('email', sql.NVarChar(150), email)
       .query('SELECT user_id FROM Users WHERE email = @email');
@@ -146,7 +165,10 @@ export async function vendorSignup(req, res) {
 
     const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
-    const userInsert = await pool.request()
+    await transaction.begin();
+    const request = new sql.Request(transaction);
+
+    const userInsert = await request
       .input('full_name',           sql.NVarChar(100), full_name)
       .input('email',               sql.NVarChar(150), email)
       .input('password_hash',       sql.NVarChar(255), password_hash)
@@ -162,15 +184,28 @@ export async function vendorSignup(req, res) {
 
     const user_id = userInsert.recordset[0].user_id;
 
-    await pool.request()
+    // Resolve category name to ID
+    const catResult = await request
+      .input('cat_name', sql.NVarChar, shop_category)
+      .query('SELECT category_id FROM ShopCategories WHERE category_name = @cat_name');
+    
+    let category_id = catResult.recordset[0]?.category_id;
+    if (!category_id) {
+       const otherResult = await request.query("SELECT category_id FROM ShopCategories WHERE category_name = 'Other'");
+       category_id = otherResult.recordset[0].category_id;
+    }
+
+    await request
       .input('user_id',       sql.Int,           user_id)
       .input('shop_name',     sql.NVarChar(100), shop_name)
-      .input('shop_category', sql.NVarChar(50),  shop_category)
+      .input('category_id',   sql.Int,           category_id)
       .input('description',   sql.NVarChar(500), description || '')
       .query(`
-        INSERT INTO VendorProfiles (user_id, shop_name, shop_category, description, approval_status)
-        VALUES (@user_id, @shop_name, @shop_category, @description, 'pending')
+        INSERT INTO VendorProfiles (user_id, shop_name, category_id, description, approval_status)
+        VALUES (@user_id, @shop_name, @category_id, @description, 'pending')
       `);
+
+    await transaction.commit();
 
     return res.status(201).json({
       success: true,
@@ -178,7 +213,71 @@ export async function vendorSignup(req, res) {
     });
 
   } catch (err) {
+    if (transaction._isOccupied) await transaction.rollback();
     console.error('[vendorSignup] Error:', err);
+    return res.status(500).json({ success: false, message: 'Server error. Please try again later.' });
+  }
+}
+
+
+// ─────────────────────────────────────────────────────────────
+//  GET /api/auth/verify-email
+// ─────────────────────────────────────────────────────────────
+export async function verifyEmail(req, res) {
+  const { token } = req.query;
+
+  if (!token) {
+    return res.status(400).json({ success: false, message: 'Token is required.' });
+  }
+
+  try {
+    const pool = await getPool();
+
+    const result = await pool.request()
+      .input('token', sql.NVarChar(255), token)
+      .query(`
+        SELECT user_id, email, verify_token, verify_token_expiry, is_active
+        FROM   Users
+        WHERE  verify_token = @token
+      `);
+
+    const user = result.recordset[0];
+
+    if (!user) {
+      console.log(`❌ [verifyEmail] Token NOT FOUND in DB: "${token}"`);
+      // Let's see if any user exists with that token at all (case sensitivity check)
+      const allTokens = await pool.request().query('SELECT email, verify_token FROM Users WHERE verify_token IS NOT NULL');
+      console.log('[verifyEmail] Currently active tokens in DB:', allTokens.recordset);
+      
+      return res.status(400).json({ 
+        success: false, 
+        message: 'This link is invalid or has already been used.' 
+      });
+    }
+
+    console.log(`✅ [verifyEmail] Token found for user: ${user.email}`);
+
+    if (new Date() > new Date(user.verify_token_expiry)) {
+      return res.status(400).json({ success: false, message: 'Verification link has expired.' });
+    }
+
+    await pool.request()
+      .input('user_id', sql.Int, user.user_id)
+      .query(`
+        UPDATE Users
+        SET    is_active = 1,
+               verify_token = NULL,
+               verify_token_expiry = NULL
+        WHERE  user_id = @user_id
+      `);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Email verified successfully! You can now log in.',
+    });
+
+  } catch (err) {
+    console.error('[verifyEmail] Error:', err);
     return res.status(500).json({ success: false, message: 'Server error. Please try again later.' });
   }
 }
