@@ -22,6 +22,9 @@ export const signupSchema = Joi.object({
                       .messages({ 'string.empty': 'Full name is required.' }),
   email:            Joi.string().trim().email().lowercase().max(150).required()
                       .messages({ 'string.email': 'A valid email address is required.' }),
+  phone_number:     Joi.string().trim().min(7).max(25).required()
+                      .messages({ 'string.empty': 'Phone number is required.' }),
+  country_code:     Joi.string().optional(),
   flat_number:      Joi.string().trim().min(1).max(50).required()
                       .messages({ 'string.empty': 'Flat number is required.' }),
   password:         strongPassword,

@@ -13,6 +13,7 @@ import {
   updateProfile,
   postShopReview,
 } from '../controllers/residentController.js';
+import { uploadProfile } from '../utils/upload.js';
 
 
 const router = Router();

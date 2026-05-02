@@ -1,16 +1,19 @@
 // app/pages/SignupPage.tsx
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Store, Mail, Lock, User, Home, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Store, Mail, Lock, User, Home, CheckCircle2, AlertCircle, Phone } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { apiClient } from '../utils/apiClient';
+import { COUNTRY_CODES } from '../data/countryCodes';
 
 export function SignupPage() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
     full_name:        '',
     email:            '',
+    country_code:     '+92',
+    phone_number:     '',
     flat_number:      '',
     password:         '',
     confirm_password: '',
@@ -20,7 +23,7 @@ export function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
 
-  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   }
 
@@ -36,9 +39,15 @@ export function SignupPage() {
     setLoading(true);
 
     try {
+      const { country_code, ...rest } = formData;
+      const submissionData = {
+        ...rest,
+        phone_number: `${country_code}${formData.phone_number}`
+      };
+
       const response = await apiClient('/auth/signup', {
         method:  'POST',
-        body:    JSON.stringify(formData),
+        body:    JSON.stringify(submissionData),
       });
 
       if (!response.success) {
@@ -131,6 +140,35 @@ export function SignupPage() {
                 <Input type="text" name="flat_number" placeholder="Flat 301, Tower A"
                   className="pl-12 h-14 rounded-2xl bg-gray-50 border-gray-100 focus:bg-white focus:ring-teal-500/20 transition-all font-medium" 
                   value={formData.flat_number} onChange={handleChange} required />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-1">Phone Number</label>
+              <div className="flex gap-3">
+                <div className="relative w-32 flex-shrink-0">
+                  <select 
+                    name="country_code"
+                    value={formData.country_code}
+                    onChange={handleChange}
+                    className="w-full h-14 pl-4 pr-8 rounded-2xl bg-gray-50 border-gray-100 focus:bg-white focus:ring-teal-500/20 transition-all font-bold text-gray-700 outline-none border appearance-none cursor-pointer"
+                  >
+                    {COUNTRY_CODES.map(c => (
+                      <option key={`${c.code}-${c.name}`} value={c.code}>
+                        {c.flag} {c.code}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
+                    <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>
+                  </div>
+                </div>
+                <div className="relative flex-1 group">
+                  <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-teal-500 transition-colors" />
+                  <Input type="tel" name="phone_number" placeholder="300 1234567"
+                    className="pl-12 h-14 rounded-2xl bg-gray-50 border-gray-100 focus:bg-white focus:ring-teal-500/20 transition-all font-medium" 
+                    value={formData.phone_number} onChange={handleChange} required />
+                </div>
               </div>
             </div>
 

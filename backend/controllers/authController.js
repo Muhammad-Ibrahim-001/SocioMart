@@ -19,7 +19,7 @@ function issueToken(user_id, email, role) {
 //  POST /api/auth/signup
 // ─────────────────────────────────────────────────────────────
 export async function signup(req, res) {
-  const { full_name, email, flat_number, password } = req.validatedBody;
+  const { full_name, email, phone_number, flat_number, password } = req.validatedBody;
   const pool = await getPool();
   const transaction = new sql.Transaction(pool);
 
@@ -32,6 +32,18 @@ export async function signup(req, res) {
       return res.status(409).json({
         success: false,
         message: 'An account with this email already exists.',
+      });
+    }
+
+    // Check for duplicate phone number
+    const phoneDup = await pool.request()
+      .input('phone', sql.NVarChar(20), phone_number)
+      .query('SELECT resident_id FROM Residents WHERE phone_number = @phone');
+
+    if (phoneDup.recordset.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'This phone number is already registered.',
       });
     }
 
@@ -61,9 +73,10 @@ export async function signup(req, res) {
     const user_id = userInsert.recordset[0].user_id;
 
     await request
-      .input('user_id',     sql.Int,          user_id)
-      .input('flat_number', sql.NVarChar(50), flat_number)
-      .query('INSERT INTO Residents (user_id, flat_number) VALUES (@user_id, @flat_number)');
+      .input('user_id',      sql.Int,          user_id)
+      .input('flat_number',  sql.NVarChar(50), flat_number)
+      .input('phone_number', sql.NVarChar(20), phone_number || null)
+      .query('INSERT INTO Residents (user_id, flat_number, phone_number) VALUES (@user_id, @flat_number, @phone_number)');
 
     await transaction.commit();
 
@@ -132,9 +145,18 @@ export async function login(req, res) {
     }
 
     const token = issueToken(user.user_id, user.email, user.role_name);
-    const { password_hash: _removed, ...safeUser } = user;
 
-    return res.status(200).json({ success: true, message: 'Login successful.', token, user: safeUser });
+    return res.status(200).json({ 
+      success: true, 
+      message: 'Login successful.', 
+      token, 
+      user: {
+        id: user.user_id,
+        full_name: user.full_name,
+        email: user.email,
+        role: user.role_name
+      }
+    });
 
   } catch (err) {
     console.error('[login] Error:', err);
@@ -297,10 +319,12 @@ export async function googleCallback(req, res) {
     
     // Redirect to frontend with token and user info
     const userData = encodeURIComponent(JSON.stringify({
-      user_id: user.user_id,
-      full_name: user.full_name,
-      email: user.email,
-      role_name: user.role_name
+      user: {
+        id: user.user_id,
+        full_name: user.full_name,
+        email: user.email,
+        role: user.role_name
+      }
     }));
 
     return res.redirect(`${process.env.CLIENT_URL}/login?token=${token}&user=${userData}`);
