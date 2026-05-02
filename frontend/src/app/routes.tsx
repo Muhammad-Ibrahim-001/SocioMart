@@ -5,13 +5,14 @@ import { LoginPage }          from './pages/LoginPage';
 import { SignupPage }         from './pages/SignupPage';
 import { VendorSignupPage }   from './pages/VendorSignupPage';
 import { UnauthorizedPage }   from './pages/UnauthorizedPage';
-import { ResidentDashboard }  from './pages/ResidentDashboard';
-import { ShopPage }           from './pages/ShopPage';
+import { ResidentDashboard }  from './pages/resident-dashboard/ResidentDashboard';
+import { ShopPage }           from './pages/shop/ShopPage';
 import { CartPage }           from './pages/CartPage';
 import { OrderTracking }      from './pages/OrderTracking';
-import { VendorDashboard }    from './pages/VendorDashboard';
-import { AdminDashboard }     from './pages/AdminDashboard';
+import { VendorDashboard }    from './pages/vendor-dashboard/VendorDashboard';
+import { AdminDashboard }     from './pages/admin-dashboard/AdminDashboard';
 import { ProfilePage }        from './pages/ProfilePage';
+import { VerifyEmailPage }     from './pages/VerifyEmailPage';
 import { ProtectedRoute }     from './components/ProtectedRoute';
 import { MainLayout }         from './components/MainLayout';
 
@@ -23,6 +24,7 @@ export const router = createBrowserRouter([
   { path: '/login',          Component: LoginPage },
   { path: '/signup',         Component: SignupPage },
   { path: '/vendor-signup',  Component: VendorSignupPage },
+  { path: '/verify-email',   Component: VerifyEmailPage },
   { path: '/unauthorized',   Component: UnauthorizedPage },
 
   // ── Protected (Inside Layout) ──────────────────────────────
