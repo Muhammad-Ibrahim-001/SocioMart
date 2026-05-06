@@ -113,9 +113,9 @@ SocioMart/
 ---
 
 ## 👥 The Team
-- **Muhammad Ibrahim** - *Lead Developer*
-- **Muhammad Ayan** - *UI/UX & Frontend*
-- **Muhammad Aayan Ahmad** - *Database & Backend*
+- **Muhammad Ibrahim** - *Backend Developer*
+- **Muhammad Aayan Ahmad** - *Frontend Developer*
+- **Muhammad Ayan** - *UI/UX & Tester*
 
 ---
 
