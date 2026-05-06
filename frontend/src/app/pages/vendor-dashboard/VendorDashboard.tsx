@@ -176,7 +176,10 @@ export function VendorDashboard() {
     if (data.success) {
       showMsg(data.message || 'Profile updated');
       setProfile(data.profile);
-      updateUser({ full_name: profileForm.shop_name });
+      updateUser({ 
+        full_name: profileForm.shop_name,
+        profile_picture: data.profile?.shop_image || profileForm.shop_image
+      });
       setSelectedShopFile(null);
     } else {
       showMsg(data.message || 'Error updating profile', 'error');
@@ -529,7 +532,11 @@ function OrdersTable({ orders, handleStatus }: { orders: any[]; handleStatus: (i
                    )}
                    {o.status === 'accepted' && <Button size="sm" onClick={() => handleStatus(o.order_id, 'preparing')} className="bg-purple-500 hover:bg-purple-600 text-white rounded-xl text-xs font-bold px-4">Start Preparing</Button>}
                    {o.status === 'preparing' && <Button size="sm" onClick={() => handleStatus(o.order_id, 'out_for_delivery')} className="bg-indigo-500 hover:bg-indigo-600 text-white rounded-xl text-xs font-bold px-4">Out for Delivery</Button>}
-                   {o.status === 'out_for_delivery' && <div className="text-[10px] font-black text-indigo-400 uppercase italic">Waiting for Resident...</div>}
+                   {o.status === 'out_for_delivery' && (
+                     <Button size="sm" onClick={() => handleStatus(o.order_id, 'delivered')} className="bg-teal-500 hover:bg-teal-600 text-white rounded-xl text-xs font-bold px-4">
+                       Mark Delivered
+                     </Button>
+                   )}
                    {['delivered', 'completed'].includes(o.status) && <Check className="w-5 h-5 text-green-500" />}
                  </div>
               </td>

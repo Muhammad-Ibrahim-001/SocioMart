@@ -1,5 +1,5 @@
 // app/routes.tsx
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, Navigate } from 'react-router';
 import { LandingPage }        from './pages/LandingPage';
 import { LoginPage }          from './pages/LoginPage';
 import { SignupPage }         from './pages/SignupPage';
@@ -35,6 +35,14 @@ export const router = createBrowserRouter([
       {
         path: '/dashboard',
         element: <ProtectedRoute allowedRoles={['resident']}><ResidentDashboard /></ProtectedRoute>,
+      },
+      {
+        path: '/shop',
+        element: <Navigate to="/dashboard" replace />,
+      },
+      {
+        path: '/shop/',
+        element: <Navigate to="/dashboard" replace />,
       },
       {
         path: '/shop/:shopId',

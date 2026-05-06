@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { ShoppingBag, ShoppingCart, LogOut, Search, Store, X } from 'lucide-react';
 import { useAuth, logout } from '../hooks/useAuth';
 import { useCart } from '../context/CartContext';
+import { getAssetUrl } from '../utils/apiClient';
 
 export function MainLayout() {
   const { user, role } = useAuth();
@@ -129,8 +130,16 @@ export function MainLayout() {
                   </div>
                   
                   <Link to="/profile" className="flex-shrink-0 focus:outline-none">
-                    <div className="w-9 h-9 bg-teal-500 text-white rounded-full flex items-center justify-center text-xs font-black shadow-inner ring-2 ring-white hover:ring-teal-100 transition-all cursor-pointer">
-                      {getInitials(user?.full_name || '??')}
+                    <div className="w-9 h-9 bg-teal-500 text-white rounded-full flex items-center justify-center text-xs font-black shadow-inner ring-2 ring-white hover:ring-teal-100 transition-all cursor-pointer overflow-hidden">
+                      {user?.profile_picture ? (
+                        <img 
+                          src={getAssetUrl(user.profile_picture)} 
+                          alt="Profile" 
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        getInitials(user?.full_name || '??')
+                      )}
                     </div>
                   </Link>
 

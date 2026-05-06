@@ -30,7 +30,7 @@ export function useShopParams() {
       nextParams.set('page', newParams.page.toString());
     }
 
-    setSearchParams(nextParams, { replace: false });
+    setSearchParams(nextParams, { replace: true });
   };
 
   return { page, category, search, updateParams };

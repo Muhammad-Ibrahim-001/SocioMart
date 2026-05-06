@@ -5,7 +5,7 @@ import { User as UserIcon, Save, Camera, AlertCircle, CheckCircle2 } from 'lucid
 import { Button } from '../components/ui/button';
 import { Input }  from '../components/ui/input';
 import { Footer } from '../components/Footer';
-import { apiClient } from '../utils/apiClient';
+import { apiClient, getAssetUrl } from '../utils/apiClient';
 import { useAuth } from '../hooks/useAuth';
 
 export function ProfilePage() {
@@ -145,7 +145,7 @@ export function ProfilePage() {
                 <div className="w-32 h-32 bg-gradient-to-br from-teal-50 to-blue-50 rounded-full flex items-center justify-center text-4xl shadow-inner overflow-hidden border-4 border-white shadow-xl">
                   {editForm.profile_picture ? (
                     <img 
-                      src={editForm.profile_picture} 
+                      src={getAssetUrl(editForm.profile_picture)} 
                       alt="Profile" 
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                     />
