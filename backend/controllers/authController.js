@@ -108,7 +108,7 @@ export async function login(req, res) {
       .input('email', sql.NVarChar(150), email)
       .query(`
         SELECT u.user_id, u.full_name, u.email,
-               u.password_hash, u.is_active, u.is_blocked,
+               u.password_hash, u.is_active, u.is_blocked, u.profile_picture,
                r.role_name,
                res.flat_number, res.phone_number
         FROM   Users u
@@ -157,6 +157,7 @@ export async function login(req, res) {
         full_name: user.full_name,
         email: user.email,
         role: user.role_name,
+        profile_picture: user.profile_picture,
         flat_number: user.flat_number,
         phone_number: user.phone_number
       }
@@ -346,6 +347,7 @@ export async function googleCallback(req, res) {
       full_name: user.full_name,
       email: user.email,
       role: user.role_name,
+      profile_picture: user.profile_picture,
       phone_number: user.phone_number,
       flat_number: user.flat_number
     }));

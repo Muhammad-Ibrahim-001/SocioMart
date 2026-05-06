@@ -128,7 +128,11 @@ export async function updateProfile(req, res) {
             shop_image = @shop_image, delivery_fee = @delivery_fee, 
             opening_time = @open_time, closing_time = @close_time,
             updated_at = GETDATE()
-        WHERE user_id = @user_id
+        WHERE user_id = @user_id;
+
+        UPDATE Users
+        SET full_name = @shop_name, profile_picture = @shop_image, updated_at = GETDATE()
+        WHERE user_id = @user_id;
       `);
 
     // Clean up old image file

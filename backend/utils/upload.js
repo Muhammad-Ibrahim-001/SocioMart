@@ -12,7 +12,7 @@ const ensureDir = (dir) => {
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     let dir = 'uploads/general';
-    if (file.fieldname === 'profile_image') dir = 'uploads/profiles';
+    if (file.fieldname === 'profile_picture') dir = 'uploads/profiles';
     if (file.fieldname === 'shop_image')    dir = 'uploads/shops';
     if (file.fieldname === 'product_image') dir = 'uploads/products';
     
@@ -39,6 +39,6 @@ const upload = multer({
   fileFilter: fileFilter
 });
 
-export const uploadProfile = upload.single('profile_image');
+export const uploadProfile = upload.single('profile_picture');
 export const uploadShop    = upload.single('shop_image');
 export const uploadProduct = upload.single('product_image');

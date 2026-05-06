@@ -496,7 +496,7 @@ export async function confirmOrder(req, res) {
         UPDATE Orders 
         SET status = 'completed', updated_at = GETDATE()
         WHERE order_id = @oid AND resident_id = @rid 
-          AND status = 'delivered'
+          AND status IN ('out_for_delivery', 'delivered')
       `);
 
     if (result.rowsAffected[0] === 0) {
